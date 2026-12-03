@@ -166,6 +166,40 @@ class ProgramCard extends StatelessWidget {
                       ],
                     ),
 
+                    // Footstep Tracking Tag
+                    if (program.footStep) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.infoCardBg,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.infoCardBorder),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.directions_walk_rounded,
+                              size: 13,
+                              color: AppColors.primaryBlue,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              program.targetStep != null && program.targetStep! > 0
+                                  ? 'Step Tracker • ${program.targetStep} steps'
+                                  : 'Step Tracker',
+                              style: GoogleFonts.inter(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primaryBlue,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+
                     // Optional Audit & Details Link for My Programs
                     if (isMyPrograms) ...[
                       const SizedBox(height: 10),

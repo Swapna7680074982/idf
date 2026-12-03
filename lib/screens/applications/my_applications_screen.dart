@@ -668,7 +668,9 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen> {
                             ),
                           ],
                           const SizedBox(height: 8),
-                          Row(
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
@@ -693,6 +695,36 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen> {
                                   ],
                                 ),
                               ),
+                              if (item.footStep)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.infoCardBg,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(color: AppColors.infoCardBorder),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.directions_walk_rounded,
+                                        size: 11,
+                                        color: AppColors.primaryBlue,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        item.targetStep != null && item.targetStep! > 0
+                                            ? 'Step Tracker • ${item.targetStep} steps'
+                                            : 'Step Tracker',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.primaryBlue,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                             ],
                           ),
                           const SizedBox(height: 10),

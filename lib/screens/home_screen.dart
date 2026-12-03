@@ -1212,14 +1212,52 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      program.category ?? program.tag,
-                      style: GoogleFonts.inter(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primaryBlue,
-                        letterSpacing: 0.8,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            program.category ?? program.tag,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primaryBlue,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                        ),
+                        if (program.footStep) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.infoCardBg,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: AppColors.infoCardBorder),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.directions_walk_rounded,
+                                  size: 10,
+                                  color: AppColors.primaryBlue,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'Step Tracker',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primaryBlue,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(
