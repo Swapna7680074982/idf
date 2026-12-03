@@ -474,8 +474,20 @@ class Step7ReviewSubmit extends StatelessWidget {
             _buildReviewRow(
               'Link',
               model.registrationLink.isNotEmpty ? model.registrationLink : 'None provided',
-              isLast: true,
             ),
+            _buildReviewRow(
+              'Foot Steps Required',
+              model.footStep ? 'Yes' : 'No',
+              isLast: !model.footStep,
+            ),
+            if (model.footStep)
+              _buildReviewRow(
+                'Target Steps',
+                model.targetStep != null && model.targetStep! > 0
+                    ? '${model.targetStep} steps'
+                    : '—',
+                isLast: true,
+              ),
           ],
         ),
         const SizedBox(height: 14),

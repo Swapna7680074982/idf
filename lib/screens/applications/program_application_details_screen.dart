@@ -382,6 +382,19 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
     final registrationInstructions = programInfo?['registration_instructions']?.toString() ??
         _liveProgram?.registrationInstructions;
 
+    final rawFootStep = programInfo?['foot_step'] ??
+        _liveDetail?['foot_step'] ??
+        _liveProgram?.footStep ??
+        widget.item.rawJson?['foot_step'];
+    final bool hasFootStep = rawFootStep == true ||
+        rawFootStep == 1 ||
+        rawFootStep == '1' ||
+        rawFootStep?.toString().toLowerCase() == 'true';
+    final int? targetStep = int.tryParse(
+          '${programInfo?['target_step'] ?? _liveDetail?['target_step'] ?? _liveProgram?.targetStep ?? widget.item.rawJson?['target_step'] ?? ''}',
+        ) ??
+        _liveProgram?.targetStep;
+
     final rawBanner = ApiConfig.extractBannerUrl(_liveDetail) ??
         ApiConfig.extractBannerUrl(programInfo) ??
         (_liveProgram?.imageUrl?.isNotEmpty == true ? _liveProgram!.imageUrl : null) ??
@@ -531,7 +544,8 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
         (contactPhone != null && contactPhone.isNotEmpty);
 
     final hasRegistration = (registrationLink != null && registrationLink.isNotEmpty) ||
-        (registrationInstructions != null && registrationInstructions.isNotEmpty);
+        (registrationInstructions != null && registrationInstructions.isNotEmpty) ||
+        hasFootStep;
 
     final rawAiChecks = _liveDetail?['ai_validation'] ??
         _liveDetail?['validations'] ??
@@ -585,6 +599,8 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
       realAgenda: realAgenda,
       registrationInstructions: registrationInstructions,
       registrationLink: registrationLink,
+      footStep: hasFootStep,
+      targetStep: targetStep,
       materials: realMaterials,
       supportingMaterials: widget.item.supportingMaterials,
     );
@@ -1018,6 +1034,12 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
                           ),
                         ),
                       ],
+                      if (hasFootStep) ...[
+                        const SizedBox(height: 10),
+                        _buildInfoRow('Foot Steps Required', 'Yes'),
+                        if (targetStep != null && targetStep > 0)
+                          _buildInfoRow('Target Steps', '$targetStep steps', isLast: true),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -1427,6 +1449,8 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
     required List<Map<String, String>> realAgenda,
     String? registrationInstructions,
     String? registrationLink,
+    bool footStep = false,
+    int? targetStep,
     required List<Map<String, dynamic>> materials,
     required List<String> supportingMaterials,
   }) {
@@ -1494,6 +1518,8 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
       }).toList(),
       registrationInstructions: registrationInstructions ?? '',
       registrationLink: registrationLink ?? '',
+      footStep: footStep,
+      targetStep: targetStep,
       bannerUrl: resolvedBanner,
       bannerFileName: rawBanner?.split('/').last,
       materials: materials,

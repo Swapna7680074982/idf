@@ -52,11 +52,15 @@ class _SubmitProgramWizardScreenState extends State<SubmitProgramWizardScreen> {
   @override
   void initState() {
     super.initState();
+    final bool isResubmission = (widget.applicationId != null && widget.applicationId!.isNotEmpty) ||
+        widget.initialModel != null;
     _submissionModel = widget.initialModel?.copyWith() ?? ProgramSubmissionModel();
-    _submissionModel.applyUserOrgFallback();
+    if (isResubmission) {
+      _submissionModel.applyUserOrgFallback();
+    }
 
     final targetId = widget.applicationId ?? _submissionModel.referenceNumber;
-    if (targetId != null && targetId.toString().isNotEmpty) {
+    if (isResubmission && targetId != null && targetId.toString().isNotEmpty) {
       if (widget.applicationId != null ||
           _submissionModel.description.trim().isEmpty ||
           _submissionModel.organizingEntityName.trim().isEmpty ||
@@ -208,6 +212,8 @@ class _SubmitProgramWizardScreenState extends State<SubmitProgramWizardScreen> {
           registrationLink: _submissionModel.registrationLink.trim().isNotEmpty
               ? _submissionModel.registrationLink.trim()
               : null,
+          footStep: _submissionModel.footStep,
+          targetStep: _submissionModel.footStep ? _submissionModel.targetStep : null,
           agenda: agendaPayload,
           supportingFileIds: fileIds,
           materials: materialsList,
@@ -250,6 +256,8 @@ class _SubmitProgramWizardScreenState extends State<SubmitProgramWizardScreen> {
           registrationLink: _submissionModel.registrationLink.trim().isNotEmpty
               ? _submissionModel.registrationLink.trim()
               : null,
+          footStep: _submissionModel.footStep,
+          targetStep: _submissionModel.footStep ? _submissionModel.targetStep : null,
           agenda: agendaPayload,
           supportingFileIds: fileIds,
           materials: materialsList,
@@ -330,6 +338,8 @@ class _SubmitProgramWizardScreenState extends State<SubmitProgramWizardScreen> {
             : null,
         reviewStatus: _submissionModel.status,
         isOrganizer: true,
+        footStep: _submissionModel.footStep,
+        targetStep: _submissionModel.footStep ? _submissionModel.targetStep : null,
       );
 
       if (mounted) {
@@ -434,7 +444,7 @@ class _SubmitProgramWizardScreenState extends State<SubmitProgramWizardScreen> {
 
   Widget _buildCurrentStepWidget() {
     final stepKey = ValueKey(
-      '${_submissionModel.referenceNumber ?? widget.applicationId ?? ''}_${_submissionModel.programName}_${_submissionModel.bannerUrl ?? ''}_${_submissionModel.bannerPath ?? ''}_$_currentStep',
+      '${_submissionModel.referenceNumber ?? widget.applicationId ?? ''}_${_submissionModel.programName}_${_submissionModel.bannerUrl ?? ''}_${_submissionModel.bannerPath ?? ''}_${_submissionModel.footStep}_${_submissionModel.targetStep ?? ''}_$_currentStep',
     );
     switch (_currentStep) {
       case 1:

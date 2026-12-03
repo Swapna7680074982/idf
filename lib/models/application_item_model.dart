@@ -36,6 +36,8 @@ class ProgramApplicationItem {
   final List<String> supportingMaterials;
   final List<Map<String, dynamic>> materials;
   final List<Map<String, dynamic>> agenda;
+  final bool footStep;
+  final int? targetStep;
 
   const ProgramApplicationItem({
     required this.id,
@@ -71,6 +73,8 @@ class ProgramApplicationItem {
     this.supportingMaterials = const [],
     this.materials = const [],
     this.agenda = const [],
+    this.footStep = false,
+    this.targetStep,
   });
 
   /// True if the user can edit & resubmit the program application
@@ -196,6 +200,13 @@ class ProgramApplicationItem {
       supportingMaterials: materialNames,
       materials: rawMaterials,
       agenda: rawAgenda,
+      footStep: json['foot_step'] == true ||
+          json['foot_step'] == 1 ||
+          json['foot_step'] == '1' ||
+          json['foot_step']?.toString().toLowerCase() == 'true',
+      targetStep: json['target_step'] is int
+          ? json['target_step'] as int
+          : int.tryParse('${json['target_step'] ?? ''}'),
     );
   }
 
@@ -233,6 +244,8 @@ class ProgramApplicationItem {
       supportingMaterials: const [],
       materials: const [],
       agenda: const [],
+      footStep: item.footStep,
+      targetStep: item.targetStep,
     );
   }
 
@@ -275,6 +288,8 @@ class ProgramApplicationItem {
       supportingMaterials: matNames,
       materials: matMaps,
       agenda: agendaMaps,
+      footStep: model.footStep,
+      targetStep: model.targetStep,
     );
   }
 

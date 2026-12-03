@@ -135,6 +135,8 @@ class ProgramModel {
   final String targetAudience;
   final String? reviewStatus;
   final bool isOrganizer;
+  final bool footStep;
+  final int? targetStep;
 
   const ProgramModel({
     required this.id,
@@ -166,6 +168,8 @@ class ProgramModel {
     this.targetAudience = 'General Public & Youth',
     this.reviewStatus,
     this.isOrganizer = false,
+    this.footStep = false,
+    this.targetStep,
   });
 
   ProgramModel copyWith({
@@ -198,6 +202,8 @@ class ProgramModel {
     String? targetAudience,
     String? reviewStatus,
     bool? isOrganizer,
+    bool? footStep,
+    int? targetStep,
   }) {
     return ProgramModel(
       id: id ?? this.id,
@@ -229,6 +235,8 @@ class ProgramModel {
       targetAudience: targetAudience ?? this.targetAudience,
       reviewStatus: reviewStatus ?? this.reviewStatus,
       isOrganizer: isOrganizer ?? this.isOrganizer,
+      footStep: footStep ?? this.footStep,
+      targetStep: targetStep ?? this.targetStep,
     );
   }
 
@@ -304,6 +312,17 @@ class ProgramModel {
     final canReg = registration['can_register'] != false;
     final regLink = (registration['registration_link'] ?? json['registration_link'])?.toString();
     final regInstructions = (registration['registration_instructions'] ?? json['registration_instructions'])?.toString();
+    final rawFootStep = json['foot_step'] ??
+        registration['foot_step'] ??
+        json['program_information']?['foot_step'] ??
+        json['foot_steps_required'];
+    final bool hasFootStep = rawFootStep == true ||
+        rawFootStep == 1 ||
+        rawFootStep == '1' ||
+        rawFootStep?.toString().toLowerCase() == 'true';
+    final int? parsedTargetStep = int.tryParse(
+      '${json['target_step'] ?? registration['target_step'] ?? json['program_information']?['target_step'] ?? ''}',
+    );
 
     final effectiveBanner = ApiConfig.extractBannerUrl(json) ??
         ApiConfig.extractBannerUrl(eventDetails) ??
@@ -337,6 +356,8 @@ class ProgramModel {
       registrationInstructions: regInstructions,
       reviewStatus: (json['review_status'] ?? json['status'])?.toString(),
       isOrganizer: isOrg,
+      footStep: hasFootStep,
+      targetStep: parsedTargetStep,
     );
   }
 
@@ -410,6 +431,8 @@ class ProgramModel {
         registrationLink: apiItem.registrationLink,
         reviewStatus: apiItem.reviewStatus ?? apiItem.status,
         isOrganizer: apiItem.isOrganizer,
+        footStep: apiItem.footStep,
+        targetStep: apiItem.targetStep,
       );
     }
 
@@ -478,6 +501,8 @@ class ProgramModel {
         registrationLink: apiItem.registrationLink,
         reviewStatus: apiItem.reviewStatus ?? apiItem.status,
         isOrganizer: apiItem.isOrganizer,
+        footStep: apiItem.footStep,
+        targetStep: apiItem.targetStep,
       );
     }
 

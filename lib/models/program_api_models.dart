@@ -62,6 +62,8 @@ class ProgramApiItem {
   final String? reviewStatus;
   final String? status;
   final bool isOrganizer;
+  final bool footStep;
+  final int? targetStep;
 
   const ProgramApiItem({
     required this.id,
@@ -85,6 +87,8 @@ class ProgramApiItem {
     this.reviewStatus,
     this.status,
     this.isOrganizer = false,
+    this.footStep = false,
+    this.targetStep,
   });
 
   factory ProgramApiItem.fromJson(Map<String, dynamic> json) {
@@ -101,6 +105,12 @@ class ProgramApiItem {
         json['is_registered'] == 1 ||
         json['is_registered'] == '1' ||
         json['registered_at'] != null;
+
+    final rawFootStep = json['foot_step'] ?? json['foot_steps_required'];
+    final bool hasFootStep = rawFootStep == true ||
+        rawFootStep == 1 ||
+        rawFootStep == '1' ||
+        rawFootStep?.toString().toLowerCase() == 'true';
 
     return ProgramApiItem(
       id: json['id'] is int ? json['id'] as int : int.tryParse(json['id']?.toString() ?? '0') ?? 0,
@@ -127,6 +137,10 @@ class ProgramApiItem {
       reviewStatus: (json['review_status'] ?? json['status'])?.toString(),
       status: json['status']?.toString(),
       isOrganizer: isOrg,
+      footStep: hasFootStep,
+      targetStep: json['target_step'] is int
+          ? json['target_step'] as int
+          : int.tryParse('${json['target_step'] ?? ''}'),
     );
   }
 
@@ -150,6 +164,8 @@ class ProgramApiItem {
     'status': status,
     'is_organizer': isOrganizer ? 1 : 0,
     'is_registered': isRegistered,
+    'foot_step': footStep,
+    if (targetStep != null) 'target_step': targetStep,
   };
 }
 
@@ -290,6 +306,8 @@ class ProgramProposalCreated {
   final List<ProgramMaterialDoc> materials;
   final String reviewStatus;
   final String status;
+  final bool footStep;
+  final int? targetStep;
 
   const ProgramProposalCreated({
     required this.id,
@@ -303,6 +321,8 @@ class ProgramProposalCreated {
     this.materials = const [],
     required this.reviewStatus,
     required this.status,
+    this.footStep = false,
+    this.targetStep,
   });
 
   factory ProgramProposalCreated.fromJson(Map<String, dynamic> json) {
@@ -310,6 +330,11 @@ class ProgramProposalCreated {
         ? json['agenda'] as List
         : (json['program_agenda_schedule'] is List ? json['program_agenda_schedule'] as List : []);
     final materialsList = json['materials'] is List ? json['materials'] as List : [];
+    final rawFootStep = json['foot_step'] ?? json['foot_steps_required'];
+    final bool hasFootStep = rawFootStep == true ||
+        rawFootStep == 1 ||
+        rawFootStep == '1' ||
+        rawFootStep?.toString().toLowerCase() == 'true';
 
     return ProgramProposalCreated(
       id: json['id'] is int ? json['id'] as int : int.tryParse(json['id']?.toString() ?? '0') ?? 0,
@@ -329,6 +354,10 @@ class ProgramProposalCreated {
           .toList(),
       reviewStatus: (json['review_status'] ?? json['status'] ?? 'submitted').toString(),
       status: (json['status'] ?? json['review_status'] ?? 'submitted').toString(),
+      footStep: hasFootStep,
+      targetStep: json['target_step'] is int
+          ? json['target_step'] as int
+          : int.tryParse('${json['target_step'] ?? ''}'),
     );
   }
 
@@ -344,6 +373,8 @@ class ProgramProposalCreated {
     'materials': materials.map((m) => m.toJson()).toList(),
     'review_status': reviewStatus,
     'status': status,
+    'foot_step': footStep,
+    if (targetStep != null) 'target_step': targetStep,
   };
 }
 
@@ -423,6 +454,8 @@ class ProgramCreateRequest {
   final List<Map<String, dynamic>> materials;
   final String? registrationLink;
   final String? registrationInstructions;
+  final bool footStep;
+  final int? targetStep;
   final String status;
 
   const ProgramCreateRequest({
@@ -445,6 +478,8 @@ class ProgramCreateRequest {
     this.materials = const [],
     this.registrationLink,
     this.registrationInstructions,
+    this.footStep = false,
+    this.targetStep,
     this.status = 'submitted',
   });
 
@@ -468,6 +503,8 @@ class ProgramCreateRequest {
     'materials': materials,
     'registration_link': registrationLink ?? '',
     'registration_instructions': registrationInstructions ?? '',
+    'foot_step': footStep,
+    if (footStep && targetStep != null) 'target_step': targetStep,
     'status': status,
   };
 }

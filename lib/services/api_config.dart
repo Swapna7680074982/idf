@@ -92,6 +92,17 @@ class ApiConfig {
   // 12. File Uploads
   static String get files => '$baseUrl/api/files';
 
+  // 13. Fitness & Step Tracker
+  static String get programsFootTarget => '$baseUrl/api/programs/foot/target';
+  static String get footTarget => '$baseUrl/api/foot/target';
+  static String get programsHistory => '$baseUrl/api/programs/history';
+  static String get history => '$baseUrl/api/history';
+  static String programHistory(dynamic id) => '$baseUrl/api/programs/$id/history';
+  static String get programsHistoryDocument => '$baseUrl/api/programs/history/document';
+  static String get historyDocument => '$baseUrl/api/history/document';
+  static String get footstep => '$baseUrl/api/v1/footstep';
+  static String get footstepTarget => '$baseUrl/api/v1/footstep/target';
+
   /// Extracts the first valid non-empty banner/cover image URL from a Map or dynamic data.
   /// Safely handles empty strings "", nested maps (program_information, event_details, etc.),
   /// list collections (materials, supporting_material), and all key aliases.

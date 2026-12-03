@@ -20,6 +20,8 @@ class HomeRegisteredProgram {
   final String? reviewStatus;
   final String? status;
   final bool isOrganizer;
+  final bool footStep;
+  final int? targetStep;
 
   const HomeRegisteredProgram({
     required this.id,
@@ -41,6 +43,8 @@ class HomeRegisteredProgram {
     this.reviewStatus,
     this.status,
     this.isOrganizer = false,
+    this.footStep = false,
+    this.targetStep,
   });
 
   factory HomeRegisteredProgram.fromJson(Map<String, dynamic> json) {
@@ -62,6 +66,12 @@ class HomeRegisteredProgram {
         json['is_registered'] == '1' ||
         json['registered_at'] != null;
 
+    final rawFootStep = json['foot_step'] ?? json['foot_steps_required'];
+    final bool hasFootStep = rawFootStep == true ||
+        rawFootStep == 1 ||
+        rawFootStep == '1' ||
+        rawFootStep?.toString().toLowerCase() == 'true';
+
     return HomeRegisteredProgram(
       id: json['id'] is int ? json['id'] as int : int.tryParse(json['id']?.toString() ?? '0') ?? 0,
       programNo: json['program_no']?.toString(),
@@ -82,6 +92,10 @@ class HomeRegisteredProgram {
       reviewStatus: (json['review_status'] ?? json['status'])?.toString(),
       status: json['status']?.toString(),
       isOrganizer: isOrg,
+      footStep: hasFootStep,
+      targetStep: json['target_step'] is int
+          ? json['target_step'] as int
+          : int.tryParse('${json['target_step'] ?? ''}'),
     );
   }
 }

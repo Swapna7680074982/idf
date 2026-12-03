@@ -29,6 +29,7 @@ class _Step6MaterialsState extends State<Step6Materials> {
   final ImagePicker _picker = ImagePicker();
   bool _isUploadingDoc = false;
   bool _isUploadingBanner = false;
+  bool _showDocsError = false;
 
   @override
   void initState() {
@@ -251,6 +252,7 @@ class _Step6MaterialsState extends State<Step6Materials> {
           if (!_uploadedFiles.contains(file.name)) {
             _uploadedFiles.add(file.name);
           }
+          _showDocsError = false;
         });
 
         try {
@@ -304,7 +306,10 @@ class _Step6MaterialsState extends State<Step6Materials> {
           if (!_uploadedFiles.contains(f.name)) {
             setState(() {
               _uploadedFiles.add(f.name);
+              _showDocsError = false;
             });
+          } else if (_showDocsError) {
+            setState(() => _showDocsError = false);
           }
           try {
             final uploaded = await FilesService.uploadFile(File(f.path));
@@ -345,7 +350,10 @@ class _Step6MaterialsState extends State<Step6Materials> {
             if (!_uploadedFiles.contains(f.name)) {
               setState(() {
                 _uploadedFiles.add(f.name);
+                _showDocsError = false;
               });
+            } else if (_showDocsError) {
+              setState(() => _showDocsError = false);
             }
             try {
               final uploaded = await FilesService.uploadFile(File(f.path!));
@@ -393,6 +401,7 @@ class _Step6MaterialsState extends State<Step6Materials> {
         orElse: () => 'document_${_uploadedFiles.length + 1}.pdf',
       );
       _uploadedFiles.add(nextFile);
+      _showDocsError = false;
       widget.model.materials.add({
         'name': nextFile,
         'url': '${ApiConfig.baseUrl}/uploads/$nextFile',
@@ -414,6 +423,38 @@ class _Step6MaterialsState extends State<Step6Materials> {
   }
 
   void _handleContinue() {
+    if (_isUploadingDoc || _isUploadingBanner) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please wait for the file upload to complete.'),
+          backgroundColor: Color(0xFFD97706),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final bool hasDocs = _uploadedFiles.isNotEmpty ||
+        widget.model.materials.isNotEmpty ||
+        widget.model.supportingFileIds.isNotEmpty;
+
+    if (!hasDocs) {
+      setState(() {
+        _showDocsError = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please upload at least one supporting document or photo before continuing.'),
+          backgroundColor: Color(0xFFEF4444),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _showDocsError = false;
+    });
     widget.model.uploadedFileNames = List.from(_uploadedFiles);
     widget.onContinue();
   }
@@ -645,7 +686,7 @@ class _Step6MaterialsState extends State<Step6Materials> {
             const Icon(Icons.attach_file_rounded, size: 18, color: Color(0xFF475569)),
             const SizedBox(width: 8),
             Text(
-              'Supporting Materials & Documents',
+              'Supporting Materials & Documents *',
               style: GoogleFonts.inter(
                 fontSize: 14.5,
                 fontWeight: FontWeight.w700,
@@ -829,9 +870,12 @@ class _Step6MaterialsState extends State<Step6Materials> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: _showDocsError ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFCBD5E1), width: 1.2),
+              border: Border.all(
+                color: _showDocsError ? const Color(0xFFEF4444) : const Color(0xFFCBD5E1),
+                width: _showDocsError ? 1.5 : 1.2,
+              ),
             ),
             child: Column(
               children: [
@@ -870,7 +914,40 @@ class _Step6MaterialsState extends State<Step6Materials> {
           ),
         ),
 
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+
+        if (_showDocsError) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEF2F2),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFFECACA)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.error_outline_rounded,
+                  size: 18,
+                  color: Color(0xFFDC2626),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Please upload at least one supporting document or photo before continuing.',
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFFDC2626),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
 
         // Uploaded Files List
         if (_uploadedFiles.isNotEmpty) ...[

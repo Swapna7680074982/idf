@@ -152,6 +152,8 @@ class ProgramsService {
     required String contactEmail,
     String? registrationLink,
     String? registrationInstructions,
+    bool footStep = false,
+    int? targetStep,
     List<Map<String, dynamic>> agenda = const [],
     List<int> supportingFileIds = const [],
     List<Map<String, dynamic>> materials = const [],
@@ -195,6 +197,8 @@ class ProgramsService {
       'materials': materials,
       'registration_link': registrationLink ?? '',
       'registration_instructions': registrationInstructions ?? '',
+      'foot_step': footStep,
+      if (footStep && targetStep != null) 'target_step': targetStep,
       'status': effectiveStatus,
     };
 
@@ -234,6 +238,8 @@ class ProgramsService {
     required String contactEmail,
     String? registrationLink,
     String? registrationInstructions,
+    bool footStep = false,
+    int? targetStep,
     List<Map<String, dynamic>> agenda = const [],
     List<int> supportingFileIds = const [],
     List<Map<String, dynamic>> materials = const [],
@@ -278,6 +284,8 @@ class ProgramsService {
         'registration_link': registrationLink,
       if (registrationInstructions != null && registrationInstructions.isNotEmpty)
         'registration_instructions': registrationInstructions,
+      'foot_step': footStep,
+      if (footStep && targetStep != null) 'target_step': targetStep,
       'status': effectiveStatus,
 
       // Compatibility aliases

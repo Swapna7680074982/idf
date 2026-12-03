@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/theme.dart';
 import '../../../../core/capitalization_formatter.dart';
 import '../../../../models/program_submission_model.dart';
 import '../../../../widgets/custom_button.dart';
+import '../../../certification/widgets/yes_no_selector.dart';
 
 class Step5Registration extends StatefulWidget {
   final ProgramSubmissionModel model;
@@ -23,6 +25,8 @@ class _Step5RegistrationState extends State<Step5Registration> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _instructionsController;
   late TextEditingController _linkController;
+  late TextEditingController _targetStepController;
+  late bool _footStepRequired;
 
   @override
   void initState() {
@@ -31,12 +35,44 @@ class _Step5RegistrationState extends State<Step5Registration> {
         TextEditingController(text: widget.model.registrationInstructions);
     _linkController =
         TextEditingController(text: widget.model.registrationLink);
+    _footStepRequired = widget.model.footStep;
+    _targetStepController = TextEditingController(
+      text: widget.model.targetStep != null && widget.model.targetStep! > 0
+          ? widget.model.targetStep.toString()
+          : '',
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant Step5Registration oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.model.registrationInstructions != _instructionsController.text &&
+        widget.model.registrationInstructions != oldWidget.model.registrationInstructions) {
+      _instructionsController.text = widget.model.registrationInstructions;
+    }
+    if (widget.model.registrationLink != _linkController.text &&
+        widget.model.registrationLink != oldWidget.model.registrationLink) {
+      _linkController.text = widget.model.registrationLink;
+    }
+    if (widget.model.footStep != oldWidget.model.footStep ||
+        widget.model.targetStep != oldWidget.model.targetStep) {
+      setState(() {
+        _footStepRequired = widget.model.footStep;
+        final newTarget = widget.model.targetStep != null && widget.model.targetStep! > 0
+            ? widget.model.targetStep.toString()
+            : '';
+        if (_targetStepController.text != newTarget) {
+          _targetStepController.text = newTarget;
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
     _instructionsController.dispose();
     _linkController.dispose();
+    _targetStepController.dispose();
     super.dispose();
   }
 
@@ -49,12 +85,20 @@ class _Step5RegistrationState extends State<Step5Registration> {
         link = 'https://$link';
       }
       widget.model.registrationLink = link;
+      widget.model.footStep = _footStepRequired;
+      widget.model.targetStep = _footStepRequired
+          ? int.tryParse(_targetStepController.text.trim())
+          : null;
       widget.onContinue();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a valid registration link or leave it blank'),
-          backgroundColor: Color(0xFFEF4444),
+        SnackBar(
+          content: Text(
+            _footStepRequired
+                ? 'Please check your registration link and target steps'
+                : 'Please enter a valid registration link or leave it blank',
+          ),
+          backgroundColor: const Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -116,7 +160,52 @@ class _Step5RegistrationState extends State<Step5Registration> {
               return null;
             },
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 18),
+
+          // Does Foot Steps Required?
+          YesNoSelector(
+            question: 'Does foot steps required?',
+            value: _footStepRequired,
+            onChanged: (val) {
+              setState(() {
+                _footStepRequired = val;
+                if (!val) {
+                  _targetStepController.clear();
+                }
+              });
+            },
+          ),
+
+          if (_footStepRequired) ...[
+            const SizedBox(height: 4),
+            _buildFieldLabel('Target Steps *'),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _targetStepController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              textInputAction: TextInputAction.done,
+              style: GoogleFonts.inter(
+                fontSize: 14,
+                color: AppColors.textPrimary,
+              ),
+              decoration: const InputDecoration(
+                hintText: 'e.g. 5000',
+                suffixText: 'steps',
+                contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              ),
+              validator: (val) {
+                if (!_footStepRequired) return null;
+                final parsed = int.tryParse(val?.trim() ?? '');
+                if (parsed == null || parsed <= 0) {
+                  return 'Please enter target steps (e.g. 5000)';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
+          const SizedBox(height: 24),
 
           // Continue Button
           CustomButton(

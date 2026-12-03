@@ -45,6 +45,8 @@ class ProgramSubmissionModel {
   // Step 5: Registration Details
   String registrationInstructions;
   String registrationLink;
+  bool footStep;
+  int? targetStep;
 
   // Step 6: Materials
   List<String> uploadedFileNames;
@@ -86,6 +88,8 @@ class ProgramSubmissionModel {
     List<Map<String, String>>? agendaItems,
     this.registrationInstructions = '',
     this.registrationLink = '',
+    this.footStep = false,
+    this.targetStep,
     List<String>? uploadedFileNames,
     List<int>? supportingFileIds,
     List<Map<String, dynamic>>? materials,
@@ -126,6 +130,8 @@ class ProgramSubmissionModel {
     String? agenda,
     String? registrationInstructions,
     String? registrationLink,
+    bool? footStep,
+    int? targetStep,
     List<String>? uploadedFileNames,
     List<int>? supportingFileIds,
     List<Map<String, dynamic>>? materials,
@@ -162,6 +168,8 @@ class ProgramSubmissionModel {
       agenda: agenda ?? this.agenda,
       registrationInstructions: registrationInstructions ?? this.registrationInstructions,
       registrationLink: registrationLink ?? this.registrationLink,
+      footStep: footStep ?? this.footStep,
+      targetStep: targetStep ?? this.targetStep,
       uploadedFileNames: uploadedFileNames ?? List.from(this.uploadedFileNames),
       supportingFileIds: supportingFileIds ?? List.from(this.supportingFileIds),
       materials: materials ?? List.from(this.materials),
@@ -216,6 +224,8 @@ class ProgramSubmissionModel {
     if (other.agendaItems.isNotEmpty) agendaItems = List.from(other.agendaItems);
     if (other.registrationInstructions.isNotEmpty) registrationInstructions = other.registrationInstructions;
     if (other.registrationLink.isNotEmpty) registrationLink = other.registrationLink;
+    if (other.footStep) footStep = other.footStep;
+    if (other.targetStep != null) targetStep = other.targetStep;
     if (other.uploadedFileNames.isNotEmpty) uploadedFileNames = List.from(other.uploadedFileNames);
     if (other.supportingFileIds.isNotEmpty) supportingFileIds = List.from(other.supportingFileIds);
     if (other.materials.isNotEmpty) materials = List.from(other.materials);
@@ -545,6 +555,20 @@ class ProgramSubmissionModel {
         .toString()
         .trim();
 
+    final rawFootStep = programInfo['foot_step'] ??
+        registration['foot_step'] ??
+        json['foot_step'] ??
+        json['foot_steps_required'] ??
+        programModel?.footStep;
+    final bool hasFootStep = rawFootStep == true ||
+        rawFootStep == 1 ||
+        rawFootStep == '1' ||
+        rawFootStep?.toString().toLowerCase() == 'true';
+    final int? parsedTargetStep = int.tryParse(
+          '${programInfo['target_step'] ?? registration['target_step'] ?? json['target_step'] ?? programModel?.targetStep ?? ''}',
+        ) ??
+        programModel?.targetStep;
+
     final rawBanner = ApiConfig.extractBannerUrl(json) ??
         ApiConfig.extractBannerUrl(progObj) ??
         ApiConfig.extractBannerUrl(programInfo) ??
@@ -710,6 +734,8 @@ class ProgramSubmissionModel {
       agendaItems: agendaItems,
       registrationInstructions: regInstructions,
       registrationLink: regLink,
+      footStep: hasFootStep,
+      targetStep: parsedTargetStep,
       bannerUrl: resolvedBanner,
       bannerFileName: rawBanner?.split('/').last,
       materials: materials,
@@ -756,6 +782,8 @@ class ProgramSubmissionModel {
         fromJsonModel.bannerUrl = res.isNotEmpty ? res : item.banner;
         fromJsonModel.bannerFileName = item.banner?.split('/').last;
       }
+      if (item.footStep) fromJsonModel.footStep = true;
+      if (item.targetStep != null) fromJsonModel.targetStep = item.targetStep;
       fromJsonModel.applyUserOrgFallback();
       return fromJsonModel;
     }
@@ -832,6 +860,8 @@ class ProgramSubmissionModel {
       supportingFileIds: fileIds,
       referenceNumber: item.referenceNumber,
       status: item.status,
+      footStep: item.footStep,
+      targetStep: item.targetStep,
     );
 
     model.applyUserOrgFallback();
