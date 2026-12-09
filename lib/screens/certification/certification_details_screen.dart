@@ -1775,6 +1775,29 @@ class _CertificationDetailsScreenState
                               color: const Color(0xFF94A3B8),
                             ),
                           ),
+                        if (mat.siteType != null ||
+                            (mat.latitude != null && mat.longitude != null) ||
+                            (mat.locationAddress != null && mat.locationAddress!.isNotEmpty))
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              [
+                                if (mat.siteType != null)
+                                  mat.siteType == 'non_on_site' ? 'Non On Site' : 'On Site',
+                                if (mat.locationAddress != null && mat.locationAddress!.isNotEmpty)
+                                  mat.locationAddress!,
+                                if (mat.latitude != null && mat.longitude != null)
+                                  '📍 ${mat.latitude!.toStringAsFixed(5)}°, ${mat.longitude!.toStringAsFixed(5)}°',
+                              ].join(' • '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF15803D),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -1861,6 +1884,29 @@ class _CertificationDetailsScreenState
                           color: const Color(0xFF64748B),
                         ),
                       ),
+                      if (mat.siteType != null ||
+                          (mat.latitude != null && mat.longitude != null) ||
+                          (mat.locationAddress != null && mat.locationAddress!.isNotEmpty))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            [
+                              if (mat.siteType != null)
+                                mat.siteType == 'non_on_site' ? 'Non On Site' : 'On Site',
+                              if (mat.locationAddress != null && mat.locationAddress!.isNotEmpty)
+                                mat.locationAddress!,
+                              if (mat.latitude != null && mat.longitude != null)
+                                '📍 ${mat.latitude!.toStringAsFixed(5)}°, ${mat.longitude!.toStringAsFixed(5)}°',
+                            ].join(' • '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF15803D),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),

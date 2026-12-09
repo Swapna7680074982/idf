@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,16 +6,20 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/theme.dart';
 import '../../../models/certification_model.dart';
+import '../../../services/api_config.dart';
+import '../../../services/location_photo_service.dart';
+import '../../../widgets/address_autocomplete_field.dart';
 
 class EvidenceUploadTile extends StatefulWidget {
   final EvidenceItem item;
   final VoidCallback onUpdated;
-
+  final VoidCallback? onRemove;
 
   const EvidenceUploadTile({
     super.key,
     required this.item,
     required this.onUpdated,
+    this.onRemove,
   });
 
   @override
@@ -26,13 +31,180 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
   bool _isLoadingGallery = false;
   bool _isLoadingCamera = false;
   bool _isLoadingFiles = false;
+  bool _isStampingLocation = false;
+  String? _loadingStatusText;
 
-  bool get _isLoadingAny => _isLoadingGallery || _isLoadingCamera || _isLoadingFiles;
+  bool get _isLoadingAny =>
+      _isLoadingGallery ||
+      _isLoadingCamera ||
+      _isLoadingFiles ||
+      _isStampingLocation;
+
+  bool _isImageFile(String fileName) {
+    final lower = fileName.toLowerCase();
+    return lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp') ||
+        lower.endsWith('.heic');
+  }
+
+  Future<void> _attachPickedFile(
+    BuildContext context, {
+    required String filePath,
+    required String fileName,
+  }) async {
+    final item = widget.item;
+    if (_isImageFile(fileName) && item.shouldStampGps) {
+      if (mounted) {
+        setState(() {
+          _isStampingLocation = true;
+          _loadingStatusText = 'Fetching GPS location & adding map stamp...';
+        });
+      }
+      try {
+        final stamped = await LocationPhotoService.stampPhotoWithCurrentLocation(
+          originalFile: File(filePath),
+          siteType: item.siteType,
+        );
+        item.addAttachment(
+          filePath: stamped.filePath,
+          fileName: stamped.fileName,
+          latitude: stamped.latitude,
+          longitude: stamped.longitude,
+          capturedAt: stamped.capturedAt,
+          locationAddress: stamped.fullAddress,
+          siteType: item.siteType,
+        );
+        widget.onUpdated();
+      } on LocationFetchException catch (e) {
+        if (context.mounted) {
+          await _handleLocationFailure(
+            context,
+            error: e.message,
+            filePath: filePath,
+            fileName: fileName,
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          await _handleLocationFailure(
+            context,
+            error: 'Could not fetch GPS location: $e',
+            filePath: filePath,
+            fileName: fileName,
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isStampingLocation = false;
+            _loadingStatusText = null;
+          });
+        }
+      }
+    } else {
+      item.addAttachment(
+        filePath: filePath,
+        fileName: fileName,
+        siteType: item.siteType,
+        locationAddress: item.manualAddress.trim().isNotEmpty
+            ? item.manualAddress.trim()
+            : null,
+        latitude: item.manualLatitude,
+        longitude: item.manualLongitude,
+      );
+      widget.onUpdated();
+    }
+  }
+
+  Future<void> _handleLocationFailure(
+    BuildContext context, {
+    required String error,
+    required String filePath,
+    required String fileName,
+  }) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.location_off_rounded, color: Color(0xFFDC2626), size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Location Unavailable',
+                style: GoogleFonts.inter(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF0F172A),
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          '$error\n\nOn Site photos require GPS location. You can retry fetching location or switch this item to Non On Site.',
+          style: GoogleFonts.inter(
+            fontSize: 12.5,
+            color: const Color(0xFF475569),
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'cancel'),
+            child: Text(
+              'Cancel',
+              style: GoogleFonts.inter(color: const Color(0xFF64748B)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'non_on_site'),
+            child: Text(
+              'Save as Non On Site',
+              style: GoogleFonts.inter(
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF475569),
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, 'retry'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryBlue,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: Text('Retry GPS', style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
+
+    if (!context.mounted) return;
+    if (choice == 'retry') {
+      await _attachPickedFile(context, filePath: filePath, fileName: fileName);
+    } else if (choice == 'non_on_site') {
+      widget.item.siteType = 'non_on_site';
+      widget.item.stampLocationOnNonSite = false;
+      widget.item.addAttachment(
+        filePath: filePath,
+        fileName: fileName,
+        siteType: 'non_on_site',
+      );
+      widget.onUpdated();
+    }
+  }
 
   Future<void> _pickCamera(BuildContext context) async {
     if (_isPickingGlobal || _isLoadingAny) return;
     _isPickingGlobal = true;
-    setState(() => _isLoadingCamera = true);
+    setState(() {
+      _isLoadingCamera = true;
+      _loadingStatusText = 'Opening camera... Please wait';
+    });
     final messenger = ScaffoldMessenger.of(context);
     try {
       final picker = ImagePicker();
@@ -43,12 +215,13 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
         imageQuality: 85,
       );
 
-      if (file != null) {
-        widget.item.addAttachment(
+      if (file != null && context.mounted) {
+        setState(() => _isLoadingCamera = false);
+        await _attachPickedFile(
+          context,
           filePath: file.path,
           fileName: file.name,
         );
-        widget.onUpdated();
       }
     } on PlatformException catch (e) {
       if (e.code == 'already_active') return;
@@ -72,7 +245,10 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
     } finally {
       _isPickingGlobal = false;
       if (mounted) {
-        setState(() => _isLoadingCamera = false);
+        setState(() {
+          _isLoadingCamera = false;
+          _loadingStatusText = null;
+        });
       }
     }
   }
@@ -80,7 +256,10 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
   Future<void> _pickGallery(BuildContext context) async {
     if (_isPickingGlobal || _isLoadingAny) return;
     _isPickingGlobal = true;
-    setState(() => _isLoadingGallery = true);
+    setState(() {
+      _isLoadingGallery = true;
+      _loadingStatusText = 'Loading image from gallery... Please wait';
+    });
     final messenger = ScaffoldMessenger.of(context);
     try {
       final picker = ImagePicker();
@@ -90,14 +269,16 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
         imageQuality: 85,
       );
 
-      if (files.isNotEmpty) {
+      if (files.isNotEmpty && context.mounted) {
+        setState(() => _isLoadingGallery = false);
         for (final file in files) {
-          widget.item.addAttachment(
+          if (!context.mounted) break;
+          await _attachPickedFile(
+            context,
             filePath: file.path,
             fileName: file.name,
           );
         }
-        widget.onUpdated();
       }
     } on PlatformException catch (e) {
       if (e.code == 'already_active') return;
@@ -111,9 +292,13 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
           maxHeight: 1600,
           imageQuality: 85,
         );
-        if (file != null) {
-          widget.item.addAttachment(filePath: file.path, fileName: file.name);
-          widget.onUpdated();
+        if (file != null && context.mounted) {
+          setState(() => _isLoadingGallery = false);
+          await _attachPickedFile(
+            context,
+            filePath: file.path,
+            fileName: file.name,
+          );
         }
       } catch (_) {
         if (mounted) {
@@ -137,7 +322,10 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
     } finally {
       _isPickingGlobal = false;
       if (mounted) {
-        setState(() => _isLoadingGallery = false);
+        setState(() {
+          _isLoadingGallery = false;
+          _loadingStatusText = null;
+        });
       }
     }
   }
@@ -145,7 +333,10 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
   Future<void> _pickFiles(BuildContext context) async {
     if (_isPickingGlobal || _isLoadingAny) return;
     _isPickingGlobal = true;
-    setState(() => _isLoadingFiles = true);
+    setState(() {
+      _isLoadingFiles = true;
+      _loadingStatusText = 'Selecting files... Please wait';
+    });
     final messenger = ScaffoldMessenger.of(context);
     try {
       final List<PlatformFile> files = await FilePicker.pickFiles(
@@ -153,16 +344,17 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
         allowedExtensions: ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'],
       );
 
-      if (files.isNotEmpty) {
+      if (files.isNotEmpty && context.mounted) {
+        setState(() => _isLoadingFiles = false);
         for (final file in files) {
-          if (file.path != null) {
-            widget.item.addAttachment(
+          if (file.path != null && context.mounted) {
+            await _attachPickedFile(
+              context,
               filePath: file.path!,
               fileName: file.name,
             );
           }
         }
-        widget.onUpdated();
       }
     } on PlatformException catch (e) {
       if (e.code == 'already_active') return;
@@ -186,9 +378,89 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
     } finally {
       _isPickingGlobal = false;
       if (mounted) {
-        setState(() => _isLoadingFiles = false);
+        setState(() {
+          _isLoadingFiles = false;
+          _loadingStatusText = null;
+        });
       }
     }
+  }
+
+  void _showImagePreview(BuildContext context, EvidenceAttachment att, String name) {
+    final hasLocalFile = att.filePath != null &&
+        att.filePath!.isNotEmpty &&
+        File(att.filePath!).existsSync();
+    final remoteUrl = (att.fileUrl != null && att.fileUrl!.isNotEmpty)
+        ? (ApiConfig.resolveImageUrl(att.fileUrl!) ?? att.fileUrl!)
+        : null;
+
+    if (!hasLocalFile && remoteUrl == null) return;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white, size: 26),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.7,
+                ),
+                color: Colors.black,
+                child: InteractiveViewer(
+                  child: hasLocalFile
+                      ? Image.file(File(att.filePath!), fit: BoxFit.contain)
+                      : Image.network(remoteUrl!, fit: BoxFit.contain),
+                ),
+              ),
+            ),
+            if (att.latitude != null && att.longitude != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black87,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '📍 Lat ${att.latitude!.toStringAsFixed(6)}° • Long ${att.longitude!.toStringAsFixed(6)}°',
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF86EFAC),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   IconData _getAttachmentIcon(String fileName) {
@@ -236,7 +508,7 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
     final item = widget.item;
     final attachments = item.attachments;
     final hasAttachments = attachments.isNotEmpty;
-    if (hasAttachments && !item.willUpload) {
+    if ((hasAttachments || item.isSupportingMaterial) && !item.willUpload) {
       item.willUpload = true;
     }
 
@@ -247,7 +519,9 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: hasAttachments ? AppColors.primaryBlue.withAlpha(90) : const Color(0xFFE2E8F0),
+          color: hasAttachments
+              ? AppColors.primaryBlue.withAlpha(90)
+              : const Color(0xFFE2E8F0),
           width: 1.1,
         ),
         boxShadow: [
@@ -261,18 +535,41 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Title + Badges (Required, GPS, Attachments count)
+          // Title + Badges (Supporting Material, Required, Site Type, Attachments count)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  item.title,
-                  style: GoogleFonts.inter(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (item.isSupportingMaterial) ...[
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 5),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE0F2FE),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Supporting Material',
+                          style: GoogleFonts.inter(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF0369A1),
+                          ),
+                        ),
+                      ),
+                    ],
+                    Text(
+                      item.title,
+                      style: GoogleFonts.inter(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
@@ -309,6 +606,25 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
                     ),
                   ),
                 ),
+              if (widget.onRemove != null) ...[
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: _isLoadingAny ? null : widget.onRemove,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 16,
+                      color: Color(0xFFDC2626),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 4),
@@ -341,119 +657,237 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
             ),
           ],
 
-          // Yes / No Option for this photo upload option
-          Container(
-            margin: const EdgeInsets.only(top: 10, bottom: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Upload evidence for this?',
-                    style: GoogleFonts.inter(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF334155),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // Yes Option
-                InkWell(
-                  onTap: _isLoadingAny
-                      ? null
-                      : () {
-                          item.willUpload = true;
-                          widget.onUpdated();
-                        },
-                  borderRadius: BorderRadius.circular(8),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: item.willUpload ? const Color(0xFFEFF6FF) : Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: item.willUpload ? AppColors.primaryBlue : const Color(0xFFCBD5E1),
-                        width: item.willUpload ? 1.6 : 1.0,
+          // Yes / No Option (shown for standard requirement items, hidden for user-added supporting material)
+          if (!item.isSupportingMaterial)
+            Container(
+              margin: const EdgeInsets.only(top: 10, bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Upload evidence for this?',
+                      style: GoogleFonts.inter(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF334155),
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          item.willUpload ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-                          size: 14,
-                          color: item.willUpload ? AppColors.primaryBlue : const Color(0xFF94A3B8),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Yes',
-                          style: GoogleFonts.inter(
-                            fontSize: 12,
-                            fontWeight: item.willUpload ? FontWeight.w700 : FontWeight.w500,
-                            color: item.willUpload ? AppColors.primaryBlue : const Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                // No Option
-                InkWell(
-                  onTap: _isLoadingAny
-                      ? null
-                      : () {
-                          item.willUpload = false;
-                          item.attachments.clear();
-                          widget.onUpdated();
-                        },
-                  borderRadius: BorderRadius.circular(8),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: !item.willUpload ? const Color(0xFFF1F5F9) : Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: !item.willUpload ? const Color(0xFF64748B) : const Color(0xFFCBD5E1),
-                        width: !item.willUpload ? 1.6 : 1.0,
+                  const SizedBox(width: 8),
+                  // Yes Option
+                  InkWell(
+                    onTap: _isLoadingAny
+                        ? null
+                        : () {
+                            item.willUpload = true;
+                            widget.onUpdated();
+                          },
+                    borderRadius: BorderRadius.circular(8),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: item.willUpload ? const Color(0xFFEFF6FF) : Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: item.willUpload ? AppColors.primaryBlue : const Color(0xFFCBD5E1),
+                          width: item.willUpload ? 1.6 : 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            item.willUpload ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+                            size: 14,
+                            color: item.willUpload ? AppColors.primaryBlue : const Color(0xFF94A3B8),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Yes',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: item.willUpload ? FontWeight.w700 : FontWeight.w500,
+                              color: item.willUpload ? AppColors.primaryBlue : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          !item.willUpload ? Icons.cancel_rounded : Icons.radio_button_unchecked,
-                          size: 14,
-                          color: !item.willUpload ? const Color(0xFF475569) : const Color(0xFF94A3B8),
+                  ),
+                  const SizedBox(width: 8),
+                  // No Option
+                  InkWell(
+                    onTap: _isLoadingAny
+                        ? null
+                        : () {
+                            item.willUpload = false;
+                            item.attachments.clear();
+                            widget.onUpdated();
+                          },
+                    borderRadius: BorderRadius.circular(8),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: !item.willUpload ? const Color(0xFFF1F5F9) : Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: !item.willUpload ? const Color(0xFF64748B) : const Color(0xFFCBD5E1),
+                          width: !item.willUpload ? 1.6 : 1.0,
                         ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'No',
-                          style: GoogleFonts.inter(
-                            fontSize: 12,
-                            fontWeight: !item.willUpload ? FontWeight.w700 : FontWeight.w500,
-                            color: !item.willUpload ? const Color(0xFF1E293B) : const Color(0xFF64748B),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            !item.willUpload ? Icons.cancel_rounded : Icons.radio_button_unchecked,
+                            size: 14,
+                            color: !item.willUpload ? const Color(0xFF475569) : const Color(0xFF94A3B8),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 4),
+                          Text(
+                            'No',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: !item.willUpload ? FontWeight.w700 : FontWeight.w500,
+                              color: !item.willUpload ? const Color(0xFF1E293B) : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
 
           if (item.willUpload) ...[
-            const SizedBox(height: 6),
-            // List of Attached Documents
+            const SizedBox(height: 8),
+            // On Site vs Non On Site selector
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Location Type',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF334155),
+                        ),
+                      ),
+                      const Spacer(),
+                      _buildSiteOptionPill(
+                        label: 'On Site',
+                        icon: Icons.location_on_rounded,
+                        isSelected: item.siteType == 'on_site',
+                        selectedColor: const Color(0xFF16A34A),
+                        selectedBg: const Color(0xFFDCFCE7),
+                        onTap: () {
+                          item.siteType = 'on_site';
+                          widget.onUpdated();
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                      _buildSiteOptionPill(
+                        label: 'Non On Site',
+                        icon: Icons.public_rounded,
+                        isSelected: item.siteType == 'non_on_site',
+                        selectedColor: const Color(0xFF475569),
+                        selectedBg: const Color(0xFFE2E8F0),
+                        onTap: () {
+                          item.siteType = 'non_on_site';
+                          widget.onUpdated();
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  if (item.siteType == 'on_site')
+                    Row(
+                      children: [
+                        const Icon(Icons.my_location_rounded, size: 13, color: Color(0xFF16A34A)),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            'Uploaded photos automatically fetch GPS location & add map overlay.',
+                            style: GoogleFonts.inter(
+                              fontSize: 10.5,
+                              color: const Color(0xFF15803D),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    Row(
+                      children: [
+                        const Icon(Icons.edit_location_alt_outlined, size: 13, color: Color(0xFF475569)),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            'Photos are uploaded without location overlay on the image.',
+                            style: GoogleFonts.inter(
+                              fontSize: 10.5,
+                              color: const Color(0xFF475569),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    AddressAutocompleteField(
+                      initialAddress: item.manualAddress,
+                      label: 'Manual Address (Optional)',
+                      hintText: 'Search address on Google Maps...',
+                      onChanged: (val) {
+                        item.manualAddress = val;
+                        for (final att in item.attachments) {
+                          if ((att.siteType ?? item.siteType) == 'non_on_site') {
+                            att.locationAddress = val.trim().isNotEmpty ? val.trim() : null;
+                          }
+                        }
+                        widget.onUpdated();
+                      },
+                      onPlaceSelected: (addr, lat, lng) {
+                        item.manualAddress = addr;
+                        item.manualLatitude = lat;
+                        item.manualLongitude = lng;
+                        for (final att in item.attachments) {
+                          if ((att.siteType ?? item.siteType) == 'non_on_site') {
+                            att.locationAddress = addr.trim().isNotEmpty ? addr.trim() : null;
+                            att.latitude = lat;
+                            att.longitude = lng;
+                          }
+                        }
+                        widget.onUpdated();
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            // List of Attached Documents / Stamped Photos
             if (hasAttachments) ...[
               ...attachments.asMap().entries.map((entry) {
                 final index = entry.key;
@@ -463,62 +897,138 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
                     : ((att.fileUrl != null && att.fileUrl!.isNotEmpty)
                         ? att.fileUrl!.split('/').last
                         : 'Attachment ${index + 1}');
+                final isImg = _isImageFile(name) ||
+                    (att.fileUrl != null && _isImageFile(att.fileUrl!));
+                final hasLocalImg = isImg &&
+                    att.filePath != null &&
+                    att.filePath!.isNotEmpty &&
+                    File(att.filePath!).existsSync();
+                final hasRemoteImg = isImg &&
+                    att.fileUrl != null &&
+                    att.fileUrl!.isNotEmpty;
 
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color: _getAttachmentBgColor(name),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: _getAttachmentBorderColor(name)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _getAttachmentIcon(name),
-                        size: 18,
-                        color: _getAttachmentTextColor(name),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.inter(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                return InkWell(
+                  onTap: isImg ? () => _showImagePreview(context, att, name) : null,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: _getAttachmentBgColor(name),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: _getAttachmentBorderColor(name)),
+                    ),
+                    child: Row(
+                      children: [
+                        if (hasLocalImg || hasRemoteImg)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: SizedBox(
+                              width: 42,
+                              height: 42,
+                              child: hasLocalImg
+                                  ? Image.file(
+                                      File(att.filePath!),
+                                      fit: BoxFit.cover,
+                                    )
+                                  : Image.network(
+                                      ApiConfig.resolveImageUrl(att.fileUrl!) ?? att.fileUrl!,
+                                      fit: BoxFit.cover,
+                                    ),
+                            ),
+                          )
+                        else
+                          Icon(
+                            _getAttachmentIcon(name),
+                            size: 20,
                             color: _getAttachmentTextColor(name),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      InkWell(
-                        onTap: () {
-                          item.removeAttachmentAt(index);
-                          widget.onUpdated();
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withAlpha(12),
-                            shape: BoxShape.circle,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: _getAttachmentTextColor(name),
+                                ),
+                              ),
+                              if ((att.siteType ?? item.siteType) == 'on_site' &&
+                                  att.latitude != null &&
+                                  att.longitude != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    '📍 ${att.latitude!.toStringAsFixed(5)}°, ${att.longitude!.toStringAsFixed(5)}° • Tap to view',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFF15803D),
+                                    ),
+                                  ),
+                                )
+                              else if ((att.locationAddress ?? item.manualAddress).isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    'Non On Site • ${att.locationAddress ?? item.manualAddress}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 10,
+                                      color: const Color(0xFF475569),
+                                    ),
+                                  ),
+                                )
+                              else if (isImg)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    '${(att.siteType ?? item.siteType) == 'non_on_site' ? 'Non On Site' : 'On Site'} • Tap to preview',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 10,
+                                      color: const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                          child: const Icon(
-                            Icons.close_rounded,
-                            size: 15,
-                            color: Color(0xFF475569),
+                        ),
+                        const SizedBox(width: 6),
+                        InkWell(
+                          onTap: () {
+                            item.removeAttachmentAt(index);
+                            widget.onUpdated();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withAlpha(12),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close_rounded,
+                              size: 15,
+                              color: Color(0xFF475569),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               }),
               const SizedBox(height: 4),
             ],
 
-            // Active loading banner while picker is open until image comes
+            // Active loading banner while picker or GPS stamping is running
             if (_isLoadingAny) ...[
               Container(
                 width: double.infinity,
@@ -543,11 +1053,14 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
                     const SizedBox(width: 10),
                     Flexible(
                       child: Text(
-                        _isLoadingGallery
-                            ? 'Loading image from gallery... Please wait'
-                            : _isLoadingCamera
-                                ? 'Opening camera... Please wait'
-                                : 'Selecting files... Please wait',
+                        _loadingStatusText ??
+                            (_isLoadingGallery
+                                ? 'Loading image from gallery... Please wait'
+                                : _isLoadingCamera
+                                    ? 'Opening camera... Please wait'
+                                    : _isStampingLocation
+                                        ? 'Fetching GPS location & adding map stamp...'
+                                        : 'Selecting files... Please wait'),
                         style: GoogleFonts.inter(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -567,7 +1080,7 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
                   child: _buildActionButton(
                     icon: Icons.camera_alt_outlined,
                     label: 'Camera',
-                    isLoading: _isLoadingCamera,
+                    isLoading: _isLoadingCamera || _isStampingLocation,
                     onTap: () => _pickCamera(context),
                   ),
                 ),
@@ -617,6 +1130,51 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildSiteOptionPill({
+    required String label,
+    required IconData icon,
+    required bool isSelected,
+    required Color selectedColor,
+    required Color selectedBg,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: _isLoadingAny ? null : onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: isSelected ? selectedBg : Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isSelected ? selectedColor : const Color(0xFFCBD5E1),
+            width: isSelected ? 1.5 : 1.0,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 13,
+              color: isSelected ? selectedColor : const Color(0xFF64748B),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected ? selectedColor : const Color(0xFF64748B),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

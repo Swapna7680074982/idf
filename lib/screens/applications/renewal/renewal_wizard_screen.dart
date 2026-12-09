@@ -8,11 +8,13 @@ import '../../../data/countries_data.dart';
 import '../../../models/meta_models.dart';
 import '../../../services/api_client.dart';
 import '../../../services/certification_service.dart';
+import '../../../services/location_photo_service.dart';
 import '../../../widgets/country_phone_input_field.dart';
 import '../../../core/validators.dart';
 import '../../certification/certification_wizard_screen.dart';
 import '../../certification/widgets/dynamic_question_tile.dart';
 import '../../certification/widgets/evidence_upload_tile.dart';
+import '../../certification/widgets/supporting_material_sheet.dart';
 import 'renewal_submitted_screen.dart';
 
 class RenewalWizardScreen extends StatefulWidget {
@@ -821,6 +823,9 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
         text: _model.address.isNotEmpty ? _model.address : widget.certificate.address);
     final pincodeCtrl = TextEditingController(
         text: _model.pincode.isNotEmpty ? _model.pincode : widget.certificate.pincode);
+    bool isDetectingSheetLoc = false;
+    double? detectedLat = _model.latitude;
+    double? detectedLng = _model.longitude;
 
     showModalBottomSheet(
       context: context,
@@ -830,7 +835,8 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) {
-        return Padding(
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(ctx).viewInsets.bottom,
             left: 20,
@@ -921,9 +927,67 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                   onCountryChanged: (c) => renewalPhoneCountry = c,
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  'Address',
-                  style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF475569)),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Address',
+                      style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF475569)),
+                    ),
+                    InkWell(
+                      onTap: isDetectingSheetLoc
+                          ? null
+                          : () async {
+                              setSheetState(() => isDetectingSheetLoc = true);
+                              try {
+                                final coords = await LocationPhotoService.getCurrentLocation();
+                                final place = await LocationPhotoService.reverseGeocodePlace(
+                                  coords.latitude,
+                                  coords.longitude,
+                                );
+                                if (ctx.mounted && place != null) {
+                                  setSheetState(() {
+                                    detectedLat = place.latitude;
+                                    detectedLng = place.longitude;
+                                    if (place.formattedAddress.isNotEmpty) {
+                                      addressCtrl.text = place.formattedAddress;
+                                    }
+                                    if (place.pincode.isNotEmpty) {
+                                      pincodeCtrl.text = place.pincode;
+                                    }
+                                  });
+                                }
+                              } catch (_) {
+                              } finally {
+                                if (ctx.mounted) {
+                                  setSheetState(() => isDetectingSheetLoc = false);
+                                }
+                              }
+                            },
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isDetectingSheetLoc)
+                            const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 1.6, color: AppColors.primaryBlue),
+                            )
+                          else
+                            const Icon(Icons.my_location_rounded, size: 13, color: AppColors.primaryBlue),
+                          const SizedBox(width: 4),
+                          Text(
+                            isDetectingSheetLoc ? 'Detecting...' : 'Use Current Location',
+                            style: GoogleFonts.inter(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primaryBlue,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 TextField(
@@ -950,6 +1014,17 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
                   ),
                 ),
+                if (detectedLat != null && detectedLng != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '📍 Lat ${detectedLat!.toStringAsFixed(6)}°, Long ${detectedLng!.toStringAsFixed(6)}°',
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF15803D),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
@@ -981,6 +1056,8 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                         _model.contactPhone = digits.isNotEmpty ? '${renewalPhoneCountry.phoneCode} $digits' : '';
                         _model.address = addressCtrl.text.trim();
                         _model.pincode = pincodeCtrl.text.trim();
+                        if (detectedLat != null) _model.latitude = detectedLat;
+                        if (detectedLng != null) _model.longitude = detectedLng;
                       });
                       Navigator.pop(ctx);
                     },
@@ -996,6 +1073,7 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
               ],
             ),
           ),
+        ),
         );
       },
     );
@@ -1589,8 +1667,10 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
         const SizedBox(height: 14),
 
         // Evidence list
-        if (evidenceItems.isNotEmpty)
-          ...evidenceItems.map((evidence) {
+        if (evidenceItems.where((e) => !e.isSupportingMaterial).isNotEmpty)
+          ...evidenceItems
+              .where((e) => !e.isSupportingMaterial)
+              .map((evidence) {
             return EvidenceUploadTile(
               item: evidence,
               onUpdated: () => setState(() {}),
@@ -1607,43 +1687,125 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
             ),
             child: Center(
               child: Text(
-                'No prior evidence requirements found. Tap below to attach documents.',
+                'No prior evidence requirements found. Add supporting material below.',
                 style: GoogleFonts.inter(
                   fontSize: 13,
                   color: const Color(0xFF64748B),
                 ),
+                textAlign: TextAlign.center,
               ),
             ),
           ),
 
-        // Add additional evidence item button
-        OutlinedButton.icon(
-          onPressed: () {
-            setState(() {
-              _model.evidenceItems.add(
-                EvidenceItem(
-                  id: (_model.evidenceItems.length + 1).toString(),
-                  title: 'Additional Supporting Document #${_model.evidenceItems.length + 1}',
-                  description: 'Any additional photo, report, or certification document.',
-                ),
-              );
-            });
-          },
-          icon: const Icon(Icons.add, size: 16, color: AppColors.primaryBlue),
-          label: Text(
-            'Add Another Evidence Document',
-            style: GoogleFonts.inter(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primaryBlue,
-            ),
+        // Supporting Material Section
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
-          style: OutlinedButton.styleFrom(
-            side: const BorderSide(color: Color(0xFFBFDBFE)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE0F2FE),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(
+                      Icons.attach_file_rounded,
+                      size: 17,
+                      color: AppColors.primaryBlue,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Supporting Material',
+                          style: GoogleFonts.inter(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Add supporting material and choose On Site or Non On Site',
+                          style: GoogleFonts.inter(
+                            fontSize: 11.5,
+                            color: const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ...evidenceItems
+                  .where((e) => e.isSupportingMaterial)
+                  .map(
+                    (item) => EvidenceUploadTile(
+                      item: item,
+                      onUpdated: () => setState(() {}),
+                      onRemove: () {
+                        setState(() {
+                          _model.evidenceItems.remove(item);
+                        });
+                      },
+                    ),
+                  ),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final suppCount = _model.evidenceItems
+                        .where((e) => e.isSupportingMaterial)
+                        .length;
+                    final newItem = await showAddSupportingMaterialSheet(
+                      context,
+                      nextIndex: suppCount + 1,
+                    );
+                    if (newItem != null && mounted) {
+                      setState(() {
+                        _model.evidenceItems.add(newItem);
+                      });
+                    }
+                  },
+                  icon: const Icon(
+                    Icons.add_circle_outline_rounded,
+                    size: 17,
+                    color: AppColors.primaryBlue,
+                  ),
+                  label: Text(
+                    'Add Supporting Material',
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryBlue,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    side: const BorderSide(color: Color(0xFF93C5FD)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -6,8 +7,10 @@ import '../../../core/capitalization_formatter.dart';
 import '../../../data/countries_data.dart';
 import '../../../models/certification_model.dart';
 import '../../../models/meta_models.dart';
+import '../../../services/location_photo_service.dart';
 import '../../../services/metadata_service.dart';
 import '../../../widgets/country_phone_input_field.dart';
+import '../../../widgets/location_lookup_banner.dart';
 import '../../../widgets/searchable_selection_sheet.dart';
 import '../../../core/validators.dart';
 
@@ -58,6 +61,18 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
 
   Country _contactPhoneCountry = CountryData.defaultCountry;
 
+  bool _isDetectingLocation = false;
+  bool _isResolvingGeocode = false;
+  double? _resolvedLat;
+  double? _resolvedLng;
+  String? _resolvedAddress;
+  String? _resolvedPincode;
+  String? _lastAutoFilledPincode;
+  String? _pendingDetectedRegion;
+  String? _pendingDetectedCity;
+  int _geocodeSeq = 0;
+  Timer? _geocodeDebounce;
+
   @override
   void initState() {
     super.initState();
@@ -98,6 +113,12 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
         TextEditingController(text: widget.model.city);
     _pincodeController =
         TextEditingController(text: widget.model.pincode);
+    _resolvedLat = widget.model.latitude;
+    _resolvedLng = widget.model.longitude;
+
+    _addressController.addListener(_onLocationTextChanged);
+    _regionTextController.addListener(_onLocationTextChanged);
+    _cityTextController.addListener(_onLocationTextChanged);
 
     _loadCountries();
 
@@ -202,17 +223,21 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
           _regions = regions;
           _isLoadingRegions = false;
           if (_regions.isNotEmpty) {
+            final targetRegion = (_pendingDetectedRegion ?? widget.model.regionState).trim();
+            final regionIdTarget = _pendingDetectedRegion != null ? null : widget.model.regionId;
+            _pendingDetectedRegion = null;
+
             // 1. Try match by regionId
-            if (widget.model.regionId != null && widget.model.regionId! > 0) {
-              final matches = _regions.where((r) => r.id == widget.model.regionId);
+            if (regionIdTarget != null && regionIdTarget > 0) {
+              final matches = _regions.where((r) => r.id == regionIdTarget);
               if (matches.isNotEmpty) {
                 _selectedRegion = matches.first;
               }
             }
 
             // 2. Try exact trimmed case-insensitive match
-            if (_selectedRegion == null && widget.model.regionState.trim().isNotEmpty) {
-              final target = widget.model.regionState.trim().toLowerCase();
+            if (_selectedRegion == null && targetRegion.isNotEmpty) {
+              final target = targetRegion.toLowerCase();
               final matches = _regions.where(
                 (r) => r.name.trim().toLowerCase() == target,
               );
@@ -222,8 +247,8 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
             }
 
             // 3. Try contains/starts-with in either direction
-            if (_selectedRegion == null && widget.model.regionState.trim().isNotEmpty) {
-              final target = widget.model.regionState.trim().toLowerCase();
+            if (_selectedRegion == null && targetRegion.isNotEmpty) {
+              final target = targetRegion.toLowerCase();
               final matches = _regions.where((r) {
                 final rName = r.name.trim().toLowerCase();
                 return rName.contains(target) || target.contains(rName);
@@ -234,12 +259,12 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
             }
 
             // 4. Synthetic fallback: insert at top so the dropdown is prefilled and displays it!
-            if (_selectedRegion == null && widget.model.regionState.trim().isNotEmpty) {
+            if (_selectedRegion == null && targetRegion.isNotEmpty) {
               final customRegion = Region(
-                id: widget.model.regionId != null && widget.model.regionId! > 0
-                    ? widget.model.regionId!
+                id: regionIdTarget != null && regionIdTarget > 0
+                    ? regionIdTarget
                     : -1,
-                name: widget.model.regionState.trim(),
+                name: targetRegion,
               );
               _regions.insert(0, customRegion);
               _selectedRegion = customRegion;
@@ -254,9 +279,14 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
               }
             }
           } else {
-            // Dropdown list is empty: ensure text field has the region name
-            if (widget.model.regionState.trim().isNotEmpty) {
-              _regionTextController.text = widget.model.regionState.trim();
+            final fallbackRegion = (_pendingDetectedRegion ?? widget.model.regionState).trim();
+            _pendingDetectedRegion = null;
+            if (fallbackRegion.isNotEmpty) {
+              _regionTextController.text = fallbackRegion;
+              widget.model.regionState = fallbackRegion;
+            }
+            if (!_isDetectingLocation && _selectedCountry != null) {
+              _scheduleGeocodeFromFields(immediate: true);
             }
           }
         });
@@ -287,17 +317,21 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
           _cities = cities;
           _isLoadingCities = false;
           if (_cities.isNotEmpty) {
+            final targetCity = (_pendingDetectedCity ?? widget.model.city).trim();
+            final cityIdTarget = _pendingDetectedCity != null ? null : widget.model.cityId;
+            _pendingDetectedCity = null;
+
             // 1. Try match by cityId
-            if (widget.model.cityId != null && widget.model.cityId! > 0) {
-              final matches = _cities.where((c) => c.id == widget.model.cityId);
+            if (cityIdTarget != null && cityIdTarget > 0) {
+              final matches = _cities.where((c) => c.id == cityIdTarget);
               if (matches.isNotEmpty) {
                 _selectedCity = matches.first;
               }
             }
 
             // 2. Try exact trimmed case-insensitive match
-            if (_selectedCity == null && widget.model.city.trim().isNotEmpty) {
-              final target = widget.model.city.trim().toLowerCase();
+            if (_selectedCity == null && targetCity.isNotEmpty) {
+              final target = targetCity.toLowerCase();
               final matches = _cities.where(
                 (c) => c.name.trim().toLowerCase() == target,
               );
@@ -307,8 +341,8 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
             }
 
             // 3. Try contains/starts-with in either direction
-            if (_selectedCity == null && widget.model.city.trim().isNotEmpty) {
-              final target = widget.model.city.trim().toLowerCase();
+            if (_selectedCity == null && targetCity.isNotEmpty) {
+              final target = targetCity.toLowerCase();
               final matches = _cities.where((c) {
                 final cName = c.name.trim().toLowerCase();
                 return cName.contains(target) || target.contains(cName);
@@ -319,12 +353,12 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
             }
 
             // 4. Synthetic fallback: insert at top so dropdown displays it!
-            if (_selectedCity == null && widget.model.city.trim().isNotEmpty) {
+            if (_selectedCity == null && targetCity.isNotEmpty) {
               final customCity = City(
-                id: widget.model.cityId != null && widget.model.cityId! > 0
-                    ? widget.model.cityId!
+                id: cityIdTarget != null && cityIdTarget > 0
+                    ? cityIdTarget
                     : -1,
-                name: widget.model.city.trim(),
+                name: targetCity,
                 pincode: widget.model.pincode.isNotEmpty ? widget.model.pincode : null,
               );
               _cities.insert(0, customCity);
@@ -337,11 +371,26 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
               if (_selectedCity!.id > 0) {
                 widget.model.cityId = _selectedCity!.id;
               }
+              if (_pincodeController.text.trim().isEmpty &&
+                  _selectedCity!.pincode != null &&
+                  _selectedCity!.pincode!.isNotEmpty) {
+                _pincodeController.text = _selectedCity!.pincode!;
+                widget.model.pincode = _selectedCity!.pincode!;
+                _lastAutoFilledPincode = _selectedCity!.pincode!;
+              }
             }
           } else {
-            if (widget.model.city.trim().isNotEmpty) {
-              _cityTextController.text = widget.model.city.trim();
+            final fallbackCity = (_pendingDetectedCity ?? widget.model.city).trim();
+            _pendingDetectedCity = null;
+            if (fallbackCity.isNotEmpty) {
+              _cityTextController.text = fallbackCity;
+              widget.model.city = fallbackCity;
             }
+          }
+          if (!_isDetectingLocation &&
+              _selectedCountry != null &&
+              (_selectedCity != null || _cityTextController.text.trim().isNotEmpty)) {
+            _scheduleGeocodeFromFields(immediate: true);
           }
         });
       }
@@ -357,8 +406,199 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
     }
   }
 
+  void _onLocationTextChanged() {
+    if (_isDetectingLocation) return;
+    _scheduleGeocodeFromFields(immediate: false);
+  }
+
+  void _scheduleGeocodeFromFields({
+    bool immediate = false,
+    bool forceOverwritePincode = false,
+  }) {
+    _geocodeDebounce?.cancel();
+    final country = _selectedCountry?.name.trim() ?? '';
+    final state =
+        (_selectedRegion?.name ?? _regionTextController.text).trim();
+    final city = (_selectedCity?.name ?? _cityTextController.text).trim();
+    final address = _addressController.text.trim();
+
+    if (country.isEmpty || (city.isEmpty && state.isEmpty && address.isEmpty)) {
+      return;
+    }
+
+    Future<void> runLookup() async {
+      final seq = ++_geocodeSeq;
+      if (mounted) {
+        setState(() => _isResolvingGeocode = true);
+      }
+
+      final place = await LocationPhotoService.geocodeFromAddressFields(
+        address: address,
+        city: city,
+        state: state,
+        country: country,
+      );
+
+      if (!mounted || seq != _geocodeSeq) return;
+      setState(() {
+        _isResolvingGeocode = false;
+        if (place != null) {
+          _resolvedLat = place.latitude;
+          _resolvedLng = place.longitude;
+          _resolvedAddress = place.formattedAddress;
+          _resolvedPincode = place.pincode;
+          widget.model.latitude = place.latitude;
+          widget.model.longitude = place.longitude;
+
+          final curPin = _pincodeController.text.trim();
+          if (place.pincode.isNotEmpty &&
+              (curPin.isEmpty ||
+                  curPin == _lastAutoFilledPincode ||
+                  forceOverwritePincode)) {
+            _pincodeController.text = place.pincode;
+            widget.model.pincode = place.pincode;
+            _lastAutoFilledPincode = place.pincode;
+          }
+        }
+      });
+    }
+
+    if (immediate) {
+      runLookup();
+    } else {
+      _geocodeDebounce = Timer(const Duration(milliseconds: 700), runLookup);
+    }
+  }
+
+  Future<void> _detectCurrentLocation() async {
+    if (_isDetectingLocation) return;
+    setState(() {
+      _isDetectingLocation = true;
+    });
+
+    try {
+      final coords = await LocationPhotoService.getCurrentLocation();
+      final place = await LocationPhotoService.reverseGeocodePlace(
+        coords.latitude,
+        coords.longitude,
+      );
+
+      if (!mounted) return;
+      if (place == null) {
+        setState(() => _isDetectingLocation = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not resolve address from your current location.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+
+      // Match Country by ISO code or name
+      Country? matchedCountry;
+      if (place.countryCode.isNotEmpty) {
+        final codeTarget = place.countryCode.toLowerCase();
+        final matches = _countries.where(
+          (c) => c.isoCode.trim().toLowerCase() == codeTarget,
+        );
+        if (matches.isNotEmpty) matchedCountry = matches.first;
+      }
+      if (matchedCountry == null && place.country.isNotEmpty) {
+        final nameTarget = place.country.trim().toLowerCase();
+        final matches = _countries.where(
+          (c) =>
+              c.name.trim().toLowerCase() == nameTarget ||
+              c.name.trim().toLowerCase().contains(nameTarget) ||
+              nameTarget.contains(c.name.trim().toLowerCase()),
+        );
+        if (matches.isNotEmpty) matchedCountry = matches.first;
+      }
+      if (matchedCountry == null && place.country.isNotEmpty) {
+        matchedCountry = Country(
+          id: -1,
+          isoCode: place.countryCode,
+          name: place.country,
+          phoneCode: '',
+        );
+        _countries.insert(0, matchedCountry);
+      }
+
+      setState(() {
+        _resolvedLat = place.latitude;
+        _resolvedLng = place.longitude;
+        _resolvedAddress = place.formattedAddress;
+        _resolvedPincode = place.pincode;
+        widget.model.latitude = place.latitude;
+        widget.model.longitude = place.longitude;
+
+        if (place.formattedAddress.isNotEmpty &&
+            _addressController.text.trim().isEmpty) {
+          _addressController.text = place.formattedAddress;
+          widget.model.address = place.formattedAddress;
+        }
+
+        if (place.pincode.isNotEmpty) {
+          _pincodeController.text = place.pincode;
+          widget.model.pincode = place.pincode;
+          _lastAutoFilledPincode = place.pincode;
+        }
+
+        if (matchedCountry != null) {
+          _selectedCountry = matchedCountry;
+          widget.model.country = matchedCountry.name;
+          widget.model.countryId =
+              matchedCountry.id > 0 ? matchedCountry.id : null;
+        }
+
+        _pendingDetectedRegion = place.state;
+        _pendingDetectedCity = place.city;
+        if (place.state.isNotEmpty) {
+          _regionTextController.text = place.state;
+          widget.model.regionState = place.state;
+        }
+        if (place.city.isNotEmpty) {
+          _cityTextController.text = place.city;
+          widget.model.city = place.city;
+        }
+      });
+
+      if (matchedCountry != null && matchedCountry.id > 0) {
+        await _loadRegions(matchedCountry.id);
+      }
+
+      if (mounted) {
+        setState(() => _isDetectingLocation = false);
+      }
+    } on LocationFetchException catch (e) {
+      if (mounted) {
+        setState(() => _isDetectingLocation = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isDetectingLocation = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to detect location: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
   @override
   void dispose() {
+    _geocodeDebounce?.cancel();
+    _addressController.removeListener(_onLocationTextChanged);
+    _regionTextController.removeListener(_onLocationTextChanged);
+    _cityTextController.removeListener(_onLocationTextChanged);
     _nameController.dispose();
     _addressController.dispose();
     _contactPersonController.dispose();
@@ -427,6 +667,8 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
       widget.model.city = cityName;
       widget.model.cityId = _selectedCity?.id;
       widget.model.pincode = pincodeVal;
+      widget.model.latitude = _resolvedLat;
+      widget.model.longitude = _resolvedLng;
       widget.model.contactPerson = _contactPersonController.text.trim();
       final phoneDigits = _phoneController.text.trim();
       widget.model.contactPhone = phoneDigits.isNotEmpty
@@ -563,7 +805,12 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
                       ),
                       const SizedBox(height: 16),
 
-                      _buildFieldLabel('Country *'),
+                      CountryHeaderWithDetectButton(
+                        label: 'Country *',
+                        isDetecting: _isDetectingLocation,
+                        onDetectTap: _detectCurrentLocation,
+                      ),
+                      const SizedBox(height: 6),
                       if (_isLoadingCountries)
                         _buildLoadingBox('Loading countries...')
                       else if (_countriesError != null)
@@ -583,6 +830,7 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
                         )
                       else
                         SearchableDropdownField<Country>(
+                          key: ValueKey('country_${_selectedCountry?.id}_${_selectedCountry?.name}'),
                           value: _selectedCountry,
                           hintText: 'Select country...',
                           sheetTitle: 'Select Country',
@@ -596,9 +844,17 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
                               _regionTextController.clear();
                               _cityTextController.clear();
                               if (val != null) {
-                                _loadRegions(val.id);
+                                widget.model.country = val.name;
+                                widget.model.countryId = val.id > 0 ? val.id : null;
+                                if (val.id > 0) {
+                                  _loadRegions(val.id);
+                                } else {
+                                  _regions = [];
+                                  _cities = [];
+                                }
                               }
                             });
+                            _scheduleGeocodeFromFields(immediate: true);
                           },
                           validator: (val) =>
                               val == null ? 'Please select a country' : null,
@@ -635,6 +891,7 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
                                 widget.model.regionId = null;
                               }
                             });
+                            _scheduleGeocodeFromFields(immediate: true);
                           },
                           validator: (val) =>
                               val == null && _regionTextController.text.trim().isEmpty
@@ -673,12 +930,17 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
                                 if (val.pincode != null && val.pincode!.isNotEmpty) {
                                   _pincodeController.text = val.pincode!;
                                   widget.model.pincode = val.pincode!;
+                                  _lastAutoFilledPincode = val.pincode!;
                                 }
                               } else {
                                 widget.model.city = '';
                                 widget.model.cityId = null;
                               }
                             });
+                            _scheduleGeocodeFromFields(
+                              immediate: true,
+                              forceOverwritePincode: true,
+                            );
                           },
                           validator: (val) =>
                               val == null && _cityTextController.text.trim().isEmpty
@@ -703,6 +965,34 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
                         keyboardType: TextInputType.text,
                         validator: (v) => v == null || v.trim().isEmpty
                             ? 'Please enter pincode / postal code'
+                            : null,
+                      ),
+                      ResolvedLocationInfoBox(
+                        isLoading: _isResolvingGeocode,
+                        latitude: _resolvedLat,
+                        longitude: _resolvedLng,
+                        resolvedAddress: _resolvedAddress,
+                        resolvedPincode: _resolvedPincode,
+                        currentPincode: _pincodeController.text,
+                        currentAddress: _addressController.text,
+                        onApplyPincode: (_resolvedPincode != null &&
+                                _resolvedPincode!.isNotEmpty)
+                            ? () {
+                                setState(() {
+                                  _pincodeController.text = _resolvedPincode!;
+                                  widget.model.pincode = _resolvedPincode!;
+                                  _lastAutoFilledPincode = _resolvedPincode!;
+                                });
+                              }
+                            : null,
+                        onApplyAddress: (_resolvedAddress != null &&
+                                _resolvedAddress!.isNotEmpty)
+                            ? () {
+                                setState(() {
+                                  _addressController.text = _resolvedAddress!;
+                                  widget.model.address = _resolvedAddress!;
+                                });
+                              }
                             : null,
                       ),
                       const SizedBox(height: 16),

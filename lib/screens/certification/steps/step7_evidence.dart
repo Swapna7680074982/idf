@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme.dart';
 import '../../../models/certification_model.dart';
 import '../widgets/evidence_upload_tile.dart';
+import '../widgets/supporting_material_sheet.dart';
 
 class Step7Evidence extends StatefulWidget {
   final CertificationApplicationModel model;
@@ -140,63 +141,151 @@ class _Step7EvidenceState extends State<Step7Evidence> {
                   ),
 
                   // Evidence items
-                    if (widget.model.evidenceItems.isEmpty)
-                      Container(
-                        margin: const EdgeInsets.only(top: 20, bottom: 20),
-                        padding: const EdgeInsets.all(24),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Text(
-                          'No specific evidence upload required for this certification category.',
-                          style: GoogleFonts.inter(
-                            fontSize: 13,
-                            color: const Color(0xFF64748B),
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      )
-                    else
-                      ...widget.model.evidenceItems.map(
-                        (item) => EvidenceUploadTile(
-                          item: item,
-                          onUpdated: () => setState(() {}),
-                        ),
+                  if (widget.model.evidenceItems
+                      .where((e) => !e.isSupportingMaterial)
+                      .isEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(top: 10, bottom: 16),
+                      padding: const EdgeInsets.all(20),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        setState(() {
-                          widget.model.evidenceItems.add(
-                            EvidenceItem(
-                              id: (widget.model.evidenceItems.length + 1).toString(),
-                              title: 'Additional Supporting Document #${widget.model.evidenceItems.length + 1}',
-                              description: 'Any additional photo, report, or certification document.',
-                            ),
-                          );
-                        });
-                      },
-                      icon: const Icon(Icons.add, size: 16, color: AppColors.primaryBlue),
-                      label: Text(
-                        'Add Another Evidence Document',
+                      child: Text(
+                        'No specific evidence upload required for this certification category.',
                         style: GoogleFonts.inter(
                           fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primaryBlue,
+                          color: const Color(0xFF64748B),
                         ),
+                        textAlign: TextAlign.center,
                       ),
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFFBFDBFE)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                    )
+                  else
+                    ...widget.model.evidenceItems
+                        .where((e) => !e.isSupportingMaterial)
+                        .map(
+                          (item) => EvidenceUploadTile(
+                            item: item,
+                            onUpdated: () => setState(() {}),
+                          ),
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      ),
+
+                  const SizedBox(height: 6),
+
+                  // Supporting Material Section
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
-                    const SizedBox(height: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE0F2FE),
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: const Icon(
+                                Icons.attach_file_rounded,
+                                size: 17,
+                                color: AppColors.primaryBlue,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Supporting Material',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Add supporting material and choose On Site or Non On Site',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11.5,
+                                      color: const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        ...widget.model.evidenceItems
+                            .where((e) => e.isSupportingMaterial)
+                            .map(
+                              (item) => EvidenceUploadTile(
+                                item: item,
+                                onUpdated: () => setState(() {}),
+                                onRemove: () {
+                                  setState(() {
+                                    widget.model.evidenceItems.remove(item);
+                                  });
+                                },
+                              ),
+                            ),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final suppCount = widget.model.evidenceItems
+                                  .where((e) => e.isSupportingMaterial)
+                                  .length;
+                              final newItem = await showAddSupportingMaterialSheet(
+                                context,
+                                nextIndex: suppCount + 1,
+                              );
+                              if (newItem != null && mounted) {
+                                setState(() {
+                                  widget.model.evidenceItems.add(newItem);
+                                });
+                              }
+                            },
+                            icon: const Icon(
+                              Icons.add_circle_outline_rounded,
+                              size: 17,
+                              color: AppColors.primaryBlue,
+                            ),
+                            label: Text(
+                              'Add Supporting Material',
+                              style: GoogleFonts.inter(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primaryBlue,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              side: const BorderSide(color: Color(0xFF93C5FD)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
                   ],
                 ),
               ),

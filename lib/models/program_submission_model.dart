@@ -36,6 +36,8 @@ class ProgramSubmissionModel {
   int? cityId;
   String pincode;
   String venueAddress;
+  double? latitude;
+  double? longitude;
 
   // Step 4: Content
   String programDescription;
@@ -83,6 +85,8 @@ class ProgramSubmissionModel {
     this.cityId,
     this.pincode = '',
     this.venueAddress = '',
+    this.latitude,
+    this.longitude,
     this.programDescription = '',
     this.agenda = '',
     List<Map<String, String>>? agendaItems,
@@ -126,6 +130,8 @@ class ProgramSubmissionModel {
     int? cityId,
     String? pincode,
     String? venueAddress,
+    double? latitude,
+    double? longitude,
     String? programDescription,
     String? agenda,
     String? registrationInstructions,
@@ -164,6 +170,8 @@ class ProgramSubmissionModel {
       cityId: cityId ?? this.cityId,
       pincode: pincode ?? this.pincode,
       venueAddress: venueAddress ?? this.venueAddress,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
       programDescription: programDescription ?? this.programDescription,
       agenda: agenda ?? this.agenda,
       registrationInstructions: registrationInstructions ?? this.registrationInstructions,
@@ -220,6 +228,8 @@ class ProgramSubmissionModel {
     if (other.cityId != null) cityId = other.cityId;
     if (other.pincode.isNotEmpty) pincode = other.pincode;
     if (other.venueAddress.isNotEmpty) venueAddress = other.venueAddress;
+    if (other.latitude != null) latitude = other.latitude;
+    if (other.longitude != null) longitude = other.longitude;
     if (other.agenda.isNotEmpty) agenda = other.agenda;
     if (other.agendaItems.isNotEmpty) agendaItems = List.from(other.agendaItems);
     if (other.registrationInstructions.isNotEmpty) registrationInstructions = other.registrationInstructions;
@@ -730,6 +740,12 @@ class ProgramSubmissionModel {
       cityId: cityId,
       pincode: pincode,
       venueAddress: venue,
+      latitude: (programInfo['latitude'] is num)
+          ? (programInfo['latitude'] as num).toDouble()
+          : double.tryParse('${json['latitude'] ?? ''}'),
+      longitude: (programInfo['longitude'] is num)
+          ? (programInfo['longitude'] as num).toDouble()
+          : double.tryParse('${json['longitude'] ?? ''}'),
       agenda: agendaItems.map((a) => '${a['start_time']}: ${a['title']}').join('\n'),
       agendaItems: agendaItems,
       registrationInstructions: regInstructions,

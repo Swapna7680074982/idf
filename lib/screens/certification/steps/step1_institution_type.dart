@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme.dart';
 import '../../../models/certification_model.dart';
@@ -168,7 +168,8 @@ class _Step1InstitutionTypeState extends State<Step1InstitutionType> {
         }).toList();
 
         for (final ex in existingEvidence) {
-          if (!matchedExisting.contains(ex) && ex.hasAttachments) {
+          if (!matchedExisting.contains(ex) &&
+              (ex.hasAttachments || ex.isSupportingMaterial)) {
             newItems.add(ex);
           }
         }

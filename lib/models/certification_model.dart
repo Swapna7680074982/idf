@@ -479,11 +479,21 @@ class EvidenceAttachment {
   String? filePath;
   String? fileName;
   String? fileUrl;
+  double? latitude;
+  double? longitude;
+  String? capturedAt;
+  String? locationAddress;
+  String? siteType; // 'on_site' | 'non_on_site'
 
   EvidenceAttachment({
     this.filePath,
     this.fileName,
     this.fileUrl,
+    this.latitude,
+    this.longitude,
+    this.capturedAt,
+    this.locationAddress,
+    this.siteType,
   });
 
   factory EvidenceAttachment.fromMap(Map<String, dynamic> map) {
@@ -491,6 +501,15 @@ class EvidenceAttachment {
       filePath: map['file_path']?.toString() ?? map['filePath']?.toString(),
       fileName: map['file_name']?.toString() ?? map['fileName']?.toString() ?? map['name']?.toString(),
       fileUrl: map['file_url']?.toString() ?? map['fileUrl']?.toString() ?? map['url']?.toString(),
+      latitude: map['latitude'] is num
+          ? (map['latitude'] as num).toDouble()
+          : double.tryParse(map['latitude']?.toString() ?? ''),
+      longitude: map['longitude'] is num
+          ? (map['longitude'] as num).toDouble()
+          : double.tryParse(map['longitude']?.toString() ?? ''),
+      capturedAt: map['captured_at']?.toString() ?? map['capturedAt']?.toString(),
+      locationAddress: map['location_address']?.toString() ?? map['locationAddress']?.toString(),
+      siteType: map['site_type']?.toString() ?? map['siteType']?.toString(),
     );
   }
 
@@ -498,19 +517,30 @@ class EvidenceAttachment {
     if (filePath != null) 'file_path': filePath,
     if (fileName != null) 'file_name': fileName,
     if (fileUrl != null) 'file_url': fileUrl,
+    if (latitude != null) 'latitude': latitude,
+    if (longitude != null) 'longitude': longitude,
+    if (capturedAt != null) 'captured_at': capturedAt,
+    if (locationAddress != null) 'location_address': locationAddress,
+    if (siteType != null) 'site_type': siteType,
   };
 }
 
 class EvidenceItem {
   final String id;
   final String? requirementId;
-  final String title;
+  String title;
   final String description;
   final bool isRequired;
   final String evidenceKind; // 'photo', 'document', 'either'
   final bool requiresGps;
   final int? sectionId;
   bool willUpload;
+  bool isSupportingMaterial;
+  String siteType; // 'on_site' | 'non_on_site'
+  bool stampLocationOnNonSite;
+  String manualAddress;
+  double? manualLatitude;
+  double? manualLongitude;
   List<EvidenceAttachment> attachments;
 
   EvidenceItem({
@@ -523,6 +553,12 @@ class EvidenceItem {
     this.requiresGps = false,
     this.sectionId,
     this.willUpload = false,
+    this.isSupportingMaterial = false,
+    this.siteType = 'on_site',
+    this.stampLocationOnNonSite = false,
+    this.manualAddress = '',
+    this.manualLatitude,
+    this.manualLongitude,
     String? filePath,
     String? fileName,
     String? fileUrl,
@@ -538,6 +574,10 @@ class EvidenceItem {
               ? fileName
               : fileUrl?.split('/').last,
           fileUrl: fileUrl,
+          siteType: siteType,
+          locationAddress: manualAddress.isNotEmpty ? manualAddress : null,
+          latitude: manualLatitude,
+          longitude: manualLongitude,
         ));
       }
       willUpload = true;
@@ -546,6 +586,11 @@ class EvidenceItem {
       willUpload = true;
     }
   }
+
+  bool get shouldStampGps => siteType == 'on_site';
+
+  String get siteTypeLabel =>
+      siteType == 'non_on_site' ? 'Non On Site' : 'On Site';
 
   String? get filePath => attachments.isNotEmpty ? attachments.first.filePath : null;
   set filePath(String? val) {
@@ -623,7 +668,16 @@ class EvidenceItem {
     });
   }
 
-  void addAttachment({String? filePath, String? fileName, String? fileUrl}) {
+  void addAttachment({
+    String? filePath,
+    String? fileName,
+    String? fileUrl,
+    double? latitude,
+    double? longitude,
+    String? capturedAt,
+    String? locationAddress,
+    String? siteType,
+  }) {
     willUpload = true;
     attachments.add(EvidenceAttachment(
       filePath: filePath,
@@ -631,6 +685,11 @@ class EvidenceItem {
           ? fileName
           : fileUrl?.split('/').last,
       fileUrl: fileUrl,
+      latitude: latitude,
+      longitude: longitude,
+      capturedAt: capturedAt,
+      locationAddress: locationAddress,
+      siteType: siteType ?? this.siteType,
     ));
   }
 
@@ -650,6 +709,7 @@ class EvidenceItem {
       evidenceKind: req.evidenceKind,
       requiresGps: req.requiresGps,
       sectionId: req.sectionId,
+      siteType: 'on_site',
     );
   }
 
@@ -658,6 +718,11 @@ class EvidenceItem {
       filePath: a.filePath,
       fileName: a.fileName,
       fileUrl: a.fileUrl,
+      latitude: a.latitude,
+      longitude: a.longitude,
+      capturedAt: a.capturedAt,
+      locationAddress: a.locationAddress,
+      siteType: a.siteType,
     )).toList();
 
     final hasAny = copyAttachments.isNotEmpty ||
@@ -674,6 +739,12 @@ class EvidenceItem {
       requiresGps: req.requiresGps,
       sectionId: req.sectionId,
       willUpload: willUpload || hasAny,
+      isSupportingMaterial: isSupportingMaterial,
+      siteType: siteType,
+      stampLocationOnNonSite: stampLocationOnNonSite,
+      manualAddress: manualAddress,
+      manualLatitude: manualLatitude,
+      manualLongitude: manualLongitude,
       attachments: copyAttachments,
       filePath: filePath,
       fileName: (fileName != null && fileName!.isNotEmpty) ? fileName : (fileUrl?.split('/').last),
@@ -845,6 +916,8 @@ class CertificationApplicationModel {
   String city;
   int? cityId;
   String pincode;
+  double? latitude;
+  double? longitude;
   String contactPerson;
   String contactPhone;
   String contactEmail;
@@ -922,6 +995,8 @@ class CertificationApplicationModel {
     this.city = '',
     this.cityId,
     this.pincode = '',
+    this.latitude,
+    this.longitude,
     this.contactPerson = '',
     this.contactPhone = '',
     this.contactEmail = '',
@@ -1387,7 +1462,19 @@ class CertificationApplicationModel {
 
     final List<EvidenceItem> evItems = [];
 
-    void addOrAttach(String reqId, String title, String? fileUrl, String? fileName, String kind) {
+    void addOrAttach(
+      String reqId,
+      String title,
+      String? fileUrl,
+      String? fileName,
+      String kind, {
+      double? latitude,
+      double? longitude,
+      String? capturedAt,
+      String? locationAddress,
+      String? siteType,
+      bool isSupporting = false,
+    }) {
       if ((fileUrl == null || fileUrl.isEmpty) && (fileName == null || fileName.isEmpty)) return;
       final cleanName = (fileName != null && fileName.isNotEmpty)
           ? fileName
@@ -1397,10 +1484,27 @@ class CertificationApplicationModel {
           (reqId.isNotEmpty && (e.requirementId == reqId || e.id == reqId)) ||
           (title.isNotEmpty && e.title.trim().toLowerCase() == title.trim().toLowerCase()));
 
+      final effectiveSiteType =
+          (siteType != null && siteType.isNotEmpty) ? siteType : 'on_site';
+
       if (existingIdx >= 0) {
         final existing = evItems[existingIdx];
         if (!existing.hasAttachmentMatching(fileName: cleanName, fileUrl: fileUrl)) {
-          existing.addAttachment(fileName: cleanName, fileUrl: fileUrl);
+          existing.addAttachment(
+            fileName: cleanName,
+            fileUrl: fileUrl,
+            latitude: latitude,
+            longitude: longitude,
+            capturedAt: capturedAt,
+            locationAddress: locationAddress,
+            siteType: effectiveSiteType,
+          );
+        }
+        if (siteType != null && siteType.isNotEmpty) {
+          existing.siteType = siteType;
+        }
+        if (isSupporting) {
+          existing.isSupportingMaterial = true;
         }
         existing.willUpload = true;
       } else {
@@ -1408,11 +1512,22 @@ class CertificationApplicationModel {
           id: reqId,
           requirementId: reqId,
           title: title.isNotEmpty ? title : cleanName,
-          description: '',
-          fileUrl: fileUrl,
-          fileName: cleanName,
+          description: isSupporting ? 'Additional supporting material' : '',
           evidenceKind: kind,
           willUpload: true,
+          isSupportingMaterial: isSupporting,
+          siteType: effectiveSiteType,
+          attachments: [
+            EvidenceAttachment(
+              fileUrl: fileUrl,
+              fileName: cleanName,
+              latitude: latitude,
+              longitude: longitude,
+              capturedAt: capturedAt,
+              locationAddress: locationAddress,
+              siteType: effectiveSiteType,
+            ),
+          ],
         ));
       }
     }
@@ -1431,7 +1546,19 @@ class CertificationApplicationModel {
               final fileUrl = ev['url']?.toString() ?? (ev['file'] is Map ? ev['file']['url']?.toString() : null);
               final fileName = ev['name']?.toString() ?? (ev['file'] is Map ? ev['file']['name']?.toString() : null);
               final kind = ev['kind']?.toString() ?? 'photo';
-              addOrAttach(reqId, title, fileUrl, fileName, kind);
+              addOrAttach(
+                reqId,
+                title,
+                fileUrl,
+                fileName,
+                kind,
+                latitude: ev['latitude'] is num ? (ev['latitude'] as num).toDouble() : double.tryParse(ev['latitude']?.toString() ?? ''),
+                longitude: ev['longitude'] is num ? (ev['longitude'] as num).toDouble() : double.tryParse(ev['longitude']?.toString() ?? ''),
+                capturedAt: ev['captured_at']?.toString(),
+                locationAddress: ev['location_address']?.toString(),
+                siteType: ev['site_type']?.toString(),
+                isSupporting: ev['is_supporting_material'] == true || ev['is_supporting_material'] == 1,
+              );
             }
           }
         }
@@ -1462,7 +1589,19 @@ class CertificationApplicationModel {
         final fileUrl = ev['url']?.toString() ?? (ev['file'] is Map ? ev['file']['url']?.toString() : null);
         final fileName = ev['name']?.toString() ?? (ev['file'] is Map ? ev['file']['name']?.toString() : null);
         final kind = ev['kind']?.toString() ?? 'photo';
-        addOrAttach(reqId, title, fileUrl, fileName, kind);
+        addOrAttach(
+          reqId,
+          title,
+          fileUrl,
+          fileName,
+          kind,
+          latitude: ev['latitude'] is num ? (ev['latitude'] as num).toDouble() : double.tryParse(ev['latitude']?.toString() ?? ''),
+          longitude: ev['longitude'] is num ? (ev['longitude'] as num).toDouble() : double.tryParse(ev['longitude']?.toString() ?? ''),
+          capturedAt: ev['captured_at']?.toString(),
+          locationAddress: ev['location_address']?.toString(),
+          siteType: ev['site_type']?.toString(),
+          isSupporting: ev['is_supporting_material'] == true || ev['is_supporting_material'] == 1,
+        );
       }
     }
 
@@ -1605,6 +1744,8 @@ class CertificationApplicationModel {
     if (other.city.isNotEmpty) city = other.city;
     if (other.cityId != null) cityId = other.cityId;
     if (other.pincode.isNotEmpty) pincode = other.pincode;
+    if (other.latitude != null) latitude = other.latitude;
+    if (other.longitude != null) longitude = other.longitude;
     if (other.contactPerson.isNotEmpty) contactPerson = other.contactPerson;
     if (other.contactPhone.isNotEmpty) contactPhone = other.contactPhone;
     if (other.contactEmail.isNotEmpty) contactEmail = other.contactEmail;
@@ -1699,6 +1840,12 @@ class CertificationApplicationModel {
             : (effectiveUrl.isNotEmpty ? effectiveUrl.split('/').last : 'evidence_doc');
 
         if (effectiveUrl.isNotEmpty || effectiveName.isNotEmpty) {
+          final effectiveAddr = (att.locationAddress != null && att.locationAddress!.isNotEmpty)
+              ? att.locationAddress!
+              : (e.manualAddress.trim().isNotEmpty ? e.manualAddress.trim() : null);
+          final effectiveLat = att.latitude ?? e.manualLatitude;
+          final effectiveLng = att.longitude ?? e.manualLongitude;
+
           validEvidence.add(<String, dynamic>{
             'requirement_id': reqId,
             'title': e.title,
@@ -1709,8 +1856,12 @@ class CertificationApplicationModel {
             'kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
             'evidence_kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
             'source': 'upload',
-            'latitude': null,
-            'longitude': null,
+            'site_type': att.siteType ?? e.siteType,
+            'is_supporting_material': e.isSupportingMaterial,
+            'latitude': effectiveLat,
+            'longitude': effectiveLng,
+            if (att.capturedAt != null) 'captured_at': att.capturedAt,
+            'location_address': ?effectiveAddr,
           });
         }
       }
@@ -1735,6 +1886,8 @@ class CertificationApplicationModel {
         'postal_code': pincode,
         'zip_code': pincode,
       },
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
       'contact_person': contactPerson,
       'contact_phone': contactPhone,
       'contact_email': contactEmail,
@@ -2047,34 +2200,65 @@ class CertificationApplicationModel {
           .map((e) => CertificationMaterialItem.fromJson(Map<String, dynamic>.from(e)))
           .toList();
 
+      void syncEvMap(Map ev, {String? fallbackReqId}) {
+        final reqId = ev['requirement_id']?.toString() ?? fallbackReqId ?? ev['id']?.toString() ?? '1';
+        final title = ev['title']?.toString() ?? '';
+        final fileUrl = ev['url']?.toString() ?? (ev['file'] is Map ? ev['file']['url']?.toString() : null);
+        final fileName = ev['name']?.toString() ?? (ev['file'] is Map ? ev['file']['name']?.toString() : null);
+        final kind = ev['kind']?.toString() ?? 'photo';
+        final cleanName = (fileName != null && fileName.isNotEmpty) ? fileName : (fileUrl?.split('/').last);
+        final lat = ev['latitude'] is num ? (ev['latitude'] as num).toDouble() : double.tryParse(ev['latitude']?.toString() ?? '');
+        final lng = ev['longitude'] is num ? (ev['longitude'] as num).toDouble() : double.tryParse(ev['longitude']?.toString() ?? '');
+        final capAt = ev['captured_at']?.toString();
+        final locAddr = ev['location_address']?.toString();
+        final sType = ev['site_type']?.toString();
+        final isSupp = ev['is_supporting_material'] == true || ev['is_supporting_material'] == 1;
+
+        final existingIdx = evidenceItems.indexWhere((item) => item.id == reqId || item.requirementId == reqId);
+        if (existingIdx >= 0) {
+          final target = evidenceItems[existingIdx];
+          if (!target.hasAttachmentMatching(fileName: cleanName, fileUrl: fileUrl)) {
+            target.addAttachment(
+              fileName: cleanName,
+              fileUrl: fileUrl,
+              latitude: lat,
+              longitude: lng,
+              capturedAt: capAt,
+              locationAddress: locAddr,
+              siteType: sType,
+            );
+          }
+          if (sType != null && sType.isNotEmpty) target.siteType = sType;
+          if (isSupp) target.isSupportingMaterial = true;
+          target.willUpload = true;
+        } else {
+          evidenceItems.add(EvidenceItem(
+            id: reqId,
+            requirementId: reqId,
+            title: title.isNotEmpty ? title : (cleanName ?? 'Evidence File'),
+            description: isSupp ? 'Additional supporting material' : '',
+            evidenceKind: kind,
+            willUpload: true,
+            isSupportingMaterial: isSupp,
+            siteType: (sType != null && sType.isNotEmpty) ? sType : 'on_site',
+            attachments: [
+              EvidenceAttachment(
+                fileUrl: fileUrl,
+                fileName: cleanName,
+                latitude: lat,
+                longitude: lng,
+                capturedAt: capAt,
+                locationAddress: locAddr,
+                siteType: (sType != null && sType.isNotEmpty) ? sType : 'on_site',
+              ),
+            ],
+          ));
+        }
+      }
+
       for (final ev in rawMaterials) {
         if (ev is Map) {
-          final reqId = ev['requirement_id']?.toString() ?? ev['id']?.toString() ?? '1';
-          final title = ev['title']?.toString() ?? '';
-          final fileUrl = ev['url']?.toString() ?? (ev['file'] is Map ? ev['file']['url']?.toString() : null);
-          final fileName = ev['name']?.toString() ?? (ev['file'] is Map ? ev['file']['name']?.toString() : null);
-          final kind = ev['kind']?.toString() ?? 'photo';
-          final cleanName = (fileName != null && fileName.isNotEmpty) ? fileName : (fileUrl?.split('/').last);
-          
-          final existingIdx = evidenceItems.indexWhere((item) => item.id == reqId || item.requirementId == reqId);
-          if (existingIdx >= 0) {
-            final target = evidenceItems[existingIdx];
-            if (!target.hasAttachmentMatching(fileName: cleanName, fileUrl: fileUrl)) {
-              target.addAttachment(fileName: cleanName, fileUrl: fileUrl);
-            }
-            target.willUpload = true;
-          } else {
-            evidenceItems.add(EvidenceItem(
-              id: reqId,
-              requirementId: reqId,
-              title: title.isNotEmpty ? title : (cleanName ?? 'Evidence File'),
-              description: '',
-              fileUrl: fileUrl,
-              fileName: cleanName,
-              evidenceKind: kind,
-              willUpload: true,
-            ));
-          }
+          syncEvMap(ev);
         }
       }
     }
@@ -2093,24 +2277,51 @@ class CertificationApplicationModel {
               final fileName = ev['name']?.toString() ?? (ev['file'] is Map ? ev['file']['name']?.toString() : null);
               final kind = ev['kind']?.toString() ?? 'photo';
               final cleanName = (fileName != null && fileName.isNotEmpty) ? fileName : (fileUrl?.split('/').last);
+              final lat = ev['latitude'] is num ? (ev['latitude'] as num).toDouble() : double.tryParse(ev['latitude']?.toString() ?? '');
+              final lng = ev['longitude'] is num ? (ev['longitude'] as num).toDouble() : double.tryParse(ev['longitude']?.toString() ?? '');
+              final capAt = ev['captured_at']?.toString();
+              final locAddr = ev['location_address']?.toString();
+              final sType = ev['site_type']?.toString();
+              final isSupp = ev['is_supporting_material'] == true || ev['is_supporting_material'] == 1;
 
               final existingIdx = evidenceItems.indexWhere((item) => item.id == reqId || item.requirementId == reqId);
               if (existingIdx >= 0) {
                 final target = evidenceItems[existingIdx];
                 if (!target.hasAttachmentMatching(fileName: cleanName, fileUrl: fileUrl)) {
-                  target.addAttachment(fileName: cleanName, fileUrl: fileUrl);
+                  target.addAttachment(
+                    fileName: cleanName,
+                    fileUrl: fileUrl,
+                    latitude: lat,
+                    longitude: lng,
+                    capturedAt: capAt,
+                    locationAddress: locAddr,
+                    siteType: sType,
+                  );
                 }
+                if (sType != null && sType.isNotEmpty) target.siteType = sType;
+                if (isSupp) target.isSupportingMaterial = true;
                 target.willUpload = true;
               } else {
                 evidenceItems.add(EvidenceItem(
                   id: reqId,
                   requirementId: reqId,
                   title: title.isNotEmpty ? title : (cleanName ?? 'Evidence File'),
-                  description: '',
-                  fileUrl: fileUrl,
-                  fileName: cleanName,
+                  description: isSupp ? 'Additional supporting material' : '',
                   evidenceKind: kind,
                   willUpload: true,
+                  isSupportingMaterial: isSupp,
+                  siteType: (sType != null && sType.isNotEmpty) ? sType : 'on_site',
+                  attachments: [
+                    EvidenceAttachment(
+                      fileUrl: fileUrl,
+                      fileName: cleanName,
+                      latitude: lat,
+                      longitude: lng,
+                      capturedAt: capAt,
+                      locationAddress: locAddr,
+                      siteType: (sType != null && sType.isNotEmpty) ? sType : 'on_site',
+                    ),
+                  ],
                 ));
               }
             }
@@ -2275,9 +2486,11 @@ class CertificationMaterialItem {
   final String name;
   final String kind;
   final String source;
+  final String? siteType;
   final double? latitude;
   final double? longitude;
   final String? capturedAt;
+  final String? locationAddress;
   final String aiStatus;
   final String? aiNote;
   final String url;
@@ -2289,9 +2502,11 @@ class CertificationMaterialItem {
     required this.name,
     required this.kind,
     required this.source,
+    this.siteType,
     this.latitude,
     this.longitude,
     this.capturedAt,
+    this.locationAddress,
     required this.aiStatus,
     this.aiNote,
     required this.url,
@@ -2316,9 +2531,15 @@ class CertificationMaterialItem {
       name: rawName,
       kind: json['kind']?.toString() ?? json['evidence_kind']?.toString() ?? 'photo',
       source: json['source']?.toString() ?? 'upload',
-      latitude: json['latitude'] is num ? (json['latitude'] as num).toDouble() : null,
-      longitude: json['longitude'] is num ? (json['longitude'] as num).toDouble() : null,
+      siteType: json['site_type']?.toString(),
+      latitude: json['latitude'] is num
+          ? (json['latitude'] as num).toDouble()
+          : double.tryParse(json['latitude']?.toString() ?? ''),
+      longitude: json['longitude'] is num
+          ? (json['longitude'] as num).toDouble()
+          : double.tryParse(json['longitude']?.toString() ?? ''),
       capturedAt: json['captured_at']?.toString(),
+      locationAddress: json['location_address']?.toString(),
       aiStatus: json['ai_status']?.toString() ?? 'pending',
       aiNote: json['ai_note']?.toString(),
       url: resolvedUrl,
@@ -2332,9 +2553,11 @@ class CertificationMaterialItem {
     'name': name,
     'kind': kind,
     'source': source,
+    if (siteType != null) 'site_type': siteType,
     'latitude': latitude,
     'longitude': longitude,
     'captured_at': capturedAt,
+    if (locationAddress != null) 'location_address': locationAddress,
     'ai_status': aiStatus,
     if (aiNote != null) 'ai_note': aiNote,
     'url': url,

@@ -311,9 +311,10 @@ class CertificationService {
           return base;
         }).toList();
 
-        // Preserve any previously uploaded evidence items that were attached but didn't match config requirements
+        // Preserve any previously uploaded evidence items or supporting materials that didn't match config requirements
         for (final ex in existingEvidence) {
-          if (!matchedExisting.contains(ex) && ex.hasAttachments) {
+          if (!matchedExisting.contains(ex) &&
+              (ex.hasAttachments || ex.isSupportingMaterial)) {
             newItems.add(ex);
           }
         }
@@ -607,6 +608,12 @@ class CertificationService {
           body['postal_code'] = model.pincode;
           body['zip_code'] = model.pincode;
         }
+        if (model.latitude != null) {
+          body['latitude'] = model.latitude;
+        }
+        if (model.longitude != null) {
+          body['longitude'] = model.longitude;
+        }
 
         if (model.country.isNotEmpty) {
           body['country'] = model.country;
@@ -742,6 +749,12 @@ class CertificationService {
                   : (effectiveUrl.isNotEmpty ? effectiveUrl.split('/').last : 'evidence_doc');
 
               if (effectiveUrl.isNotEmpty || effectiveName.isNotEmpty) {
+                final effectiveAddr = (att.locationAddress != null && att.locationAddress!.isNotEmpty)
+                    ? att.locationAddress!
+                    : (e.manualAddress.trim().isNotEmpty ? e.manualAddress.trim() : null);
+                final effectiveLat = att.latitude ?? e.manualLatitude;
+                final effectiveLng = att.longitude ?? e.manualLongitude;
+
                 renewalEvidence.add(<String, dynamic>{
                   'requirement_id': reqId,
                   'title': e.title,
@@ -752,8 +765,12 @@ class CertificationService {
                   'kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
                   'evidence_kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
                   'source': 'upload',
-                  'latitude': null,
-                  'longitude': null,
+                  'site_type': att.siteType ?? e.siteType,
+                  'is_supporting_material': e.isSupportingMaterial,
+                  'latitude': effectiveLat,
+                  'longitude': effectiveLng,
+                  if (att.capturedAt != null) 'captured_at': att.capturedAt,
+                  'location_address': ?effectiveAddr,
                 });
               }
             }
