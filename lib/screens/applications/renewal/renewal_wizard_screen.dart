@@ -826,6 +826,7 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
         text: _model.pincode.isNotEmpty ? _model.pincode : widget.certificate.pincode);
     Timer? sheetGeocodeDebounce;
     bool isResolvingSheetLoc = false;
+    bool isDetectingSheetLoc = false;
     double? detectedLat = _model.latitude;
     double? detectedLng = _model.longitude;
 
@@ -929,9 +930,70 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                   onCountryChanged: (c) => renewalPhoneCountry = c,
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  'Address',
-                  style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF475569)),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Address / Area',
+                      style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF475569)),
+                    ),
+                    InkWell(
+                      onTap: isDetectingSheetLoc
+                          ? null
+                          : () async {
+                              setSheetState(() => isDetectingSheetLoc = true);
+                              try {
+                                final coords = await LocationPhotoService.getCurrentLocation();
+                                final place = await LocationPhotoService.reverseGeocodePlace(
+                                  coords.latitude,
+                                  coords.longitude,
+                                );
+                                if (ctx.mounted && place != null) {
+                                  final areaText = place.area.isNotEmpty
+                                      ? place.area
+                                      : (place.city.isNotEmpty ? place.city : place.formattedAddress);
+                                  setSheetState(() {
+                                    detectedLat = place.latitude;
+                                    detectedLng = place.longitude;
+                                    if (areaText.isNotEmpty) {
+                                      addressCtrl.text = areaText;
+                                    }
+                                    if (place.pincode.isNotEmpty) {
+                                      pincodeCtrl.text = place.pincode;
+                                    }
+                                  });
+                                }
+                              } catch (_) {
+                              } finally {
+                                if (ctx.mounted) {
+                                  setSheetState(() => isDetectingSheetLoc = false);
+                                }
+                              }
+                            },
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isDetectingSheetLoc)
+                            const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 1.6, color: AppColors.primaryBlue),
+                            )
+                          else
+                            const Icon(Icons.my_location_rounded, size: 13, color: AppColors.primaryBlue),
+                          const SizedBox(width: 4),
+                          Text(
+                            isDetectingSheetLoc ? 'Detecting...' : 'Use Current Location',
+                            style: GoogleFonts.inter(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primaryBlue,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 TextField(

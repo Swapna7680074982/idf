@@ -51,11 +51,16 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
   DateTime? _startDate;
   DateTime? _endDate;
 
+  bool _isDetectingLocation = false;
+  bool _isProgrammaticLocationUpdate = false;
   bool _isResolvingGeocode = false;
   double? _resolvedLat;
   double? _resolvedLng;
+  String? _resolvedArea;
   String? _resolvedPincode;
   String? _lastAutoFilledPincode;
+  String? _pendingDetectedRegion;
+  String? _pendingDetectedCity;
   int _geocodeSeq = 0;
   Timer? _geocodeDebounce;
 
@@ -78,7 +83,7 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
     _resolvedLng = widget.model.longitude;
 
     _regionController.addListener(_onLocationTextChanged);
-    _cityController.addListener(_onLocationTextChanged);
+    _cityController.addListener(_onCityTextChanged);
     _venueController.addListener(_onLocationTextChanged);
 
     _loadCountries();
@@ -167,12 +172,14 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
     try {
       final regions = await MetadataService.getRegions(countryId);
       if (mounted) {
+        int? regionIdForCities;
         setState(() {
           _regions = regions;
           _isLoadingRegions = false;
           if (_regions.isNotEmpty) {
-            final targetRegion = widget.model.regionState.trim();
-            final regionIdTarget = widget.model.regionId;
+            final targetRegion = (_pendingDetectedRegion ?? widget.model.regionState).trim();
+            final regionIdTarget = _pendingDetectedRegion != null ? null : widget.model.regionId;
+            _pendingDetectedRegion = null;
 
             // Match region strictly by region_id
             if (regionIdTarget != null && regionIdTarget > 0) {
@@ -213,23 +220,31 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
 
             if (_selectedRegion != null) {
               widget.model.regionState = _selectedRegion!.name;
+              _isProgrammaticLocationUpdate = true;
               _regionController.text = _selectedRegion!.name;
+              _isProgrammaticLocationUpdate = false;
               if (_selectedRegion!.id > 0) {
                 widget.model.regionId = _selectedRegion!.id;
-                _loadCities(_selectedRegion!.id);
+                regionIdForCities = _selectedRegion!.id;
               }
             }
           } else {
-            final fallbackRegion = widget.model.regionState.trim();
+            final fallbackRegion = (_pendingDetectedRegion ?? widget.model.regionState).trim();
+            _pendingDetectedRegion = null;
             if (fallbackRegion.isNotEmpty) {
+              _isProgrammaticLocationUpdate = true;
               _regionController.text = fallbackRegion;
+              _isProgrammaticLocationUpdate = false;
               widget.model.regionState = fallbackRegion;
             }
-            if (_selectedCountry != null) {
+            if (!_isDetectingLocation && _selectedCountry != null) {
               _scheduleGeocodeFromFields(immediate: true);
             }
           }
         });
+        if (regionIdForCities != null) {
+          await _loadCities(regionIdForCities!);
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -257,8 +272,9 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
           _cities = cities;
           _isLoadingCities = false;
           if (_cities.isNotEmpty) {
-            final targetCity = widget.model.city.trim();
-            final cityIdTarget = widget.model.cityId;
+            final targetCity = (_pendingDetectedCity ?? widget.model.city).trim();
+            final cityIdTarget = _pendingDetectedCity != null ? null : widget.model.cityId;
+            _pendingDetectedCity = null;
 
             // Match city strictly by city_id
             if (cityIdTarget != null && cityIdTarget > 0) {
@@ -300,27 +316,25 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
 
             if (_selectedCity != null) {
               widget.model.city = _selectedCity!.name;
+              _isProgrammaticLocationUpdate = true;
               _cityController.text = _selectedCity!.name;
+              _isProgrammaticLocationUpdate = false;
               if (_selectedCity!.id > 0) {
                 widget.model.cityId = _selectedCity!.id;
               }
-              // Disabled API city pincode prefill for now; pincode is filled via Google Maps location lookup
-              // if (_pincodeController.text.trim().isEmpty &&
-              //     _selectedCity!.pincode != null &&
-              //     _selectedCity!.pincode!.isNotEmpty) {
-              //   _pincodeController.text = _selectedCity!.pincode!;
-              //   widget.model.pincode = _selectedCity!.pincode!;
-              //   _lastAutoFilledPincode = _selectedCity!.pincode!;
-              // }
             }
           } else {
-            final fallbackCity = widget.model.city.trim();
+            final fallbackCity = (_pendingDetectedCity ?? widget.model.city).trim();
+            _pendingDetectedCity = null;
             if (fallbackCity.isNotEmpty) {
+              _isProgrammaticLocationUpdate = true;
               _cityController.text = fallbackCity;
+              _isProgrammaticLocationUpdate = false;
               widget.model.city = fallbackCity;
             }
           }
-          if (_selectedCountry != null &&
+          if (!_isDetectingLocation &&
+              _selectedCountry != null &&
               (_selectedCity != null || _cityController.text.trim().isNotEmpty)) {
             _scheduleGeocodeFromFields(immediate: true);
           }
@@ -338,8 +352,32 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
     }
   }
 
+  void _clearResolvedPincode() {
+    _geocodeDebounce?.cancel();
+    ++_geocodeSeq;
+    _pincodeController.clear();
+    widget.model.pincode = '';
+    _lastAutoFilledPincode = null;
+    _resolvedPincode = null;
+    _resolvedLat = null;
+    _resolvedLng = null;
+    _resolvedArea = null;
+    _isResolvingGeocode = false;
+    widget.model.latitude = null;
+    widget.model.longitude = null;
+  }
+
+  void _onCityTextChanged() {
+    if (_isDetectingLocation || _isProgrammaticLocationUpdate) return;
+    setState(() {
+      _clearResolvedPincode();
+    });
+    _scheduleGeocodeFromFields(immediate: false, forceOverwritePincode: true);
+  }
+
   void _onLocationTextChanged() {
-    _scheduleGeocodeFromFields(immediate: false);
+    if (_isDetectingLocation || _isProgrammaticLocationUpdate) return;
+    _scheduleGeocodeFromFields(immediate: false, forceOverwritePincode: true);
   }
 
   void _scheduleGeocodeFromFields({
@@ -352,7 +390,7 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
     final city = (_selectedCity?.name ?? _cityController.text).trim();
     final address = _venueController.text.trim();
 
-    if (country.isEmpty || (city.isEmpty && state.isEmpty && address.isEmpty)) {
+    if (country.isEmpty || address.isEmpty) {
       return;
     }
 
@@ -375,6 +413,7 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
         if (place != null) {
           _resolvedLat = place.latitude;
           _resolvedLng = place.longitude;
+          _resolvedArea = place.area;
           _resolvedPincode = place.pincode;
           widget.model.latitude = place.latitude;
           widget.model.longitude = place.longitude;
@@ -399,11 +438,136 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
     }
   }
 
+  Future<void> _detectCurrentLocation() async {
+    if (_isDetectingLocation) return;
+    setState(() {
+      _isDetectingLocation = true;
+    });
+
+    try {
+      final coords = await LocationPhotoService.getCurrentLocation();
+      final place = await LocationPhotoService.reverseGeocodePlace(
+        coords.latitude,
+        coords.longitude,
+      );
+
+      if (!mounted) return;
+      if (place == null) {
+        setState(() => _isDetectingLocation = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not resolve address from your current location.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+
+      Country? matchedCountry;
+      if (place.countryCode.isNotEmpty) {
+        final codeTarget = place.countryCode.toLowerCase();
+        final matches = _countries.where(
+          (c) => c.isoCode.trim().toLowerCase() == codeTarget,
+        );
+        if (matches.isNotEmpty) matchedCountry = matches.first;
+      }
+      if (matchedCountry == null && place.country.isNotEmpty) {
+        final nameTarget = place.country.trim().toLowerCase();
+        final matches = _countries.where(
+          (c) =>
+              c.name.trim().toLowerCase() == nameTarget ||
+              c.name.trim().toLowerCase().contains(nameTarget) ||
+              nameTarget.contains(c.name.trim().toLowerCase()),
+        );
+        if (matches.isNotEmpty) matchedCountry = matches.first;
+      }
+      if (matchedCountry == null && place.country.isNotEmpty) {
+        matchedCountry = Country(
+          id: -1,
+          isoCode: place.countryCode,
+          name: place.country,
+          phoneCode: '',
+        );
+        _countries.insert(0, matchedCountry);
+      }
+
+      final detectedArea = place.area.isNotEmpty
+          ? place.area
+          : (place.city.isNotEmpty ? place.city : place.formattedAddress);
+
+      setState(() {
+        _resolvedLat = place.latitude;
+        _resolvedLng = place.longitude;
+        _resolvedArea = detectedArea;
+        _resolvedPincode = place.pincode;
+        widget.model.latitude = place.latitude;
+        widget.model.longitude = place.longitude;
+
+        if (detectedArea.isNotEmpty) {
+          _venueController.text = detectedArea;
+          widget.model.venueAddress = detectedArea;
+        }
+
+        if (place.pincode.isNotEmpty) {
+          _pincodeController.text = place.pincode;
+          widget.model.pincode = place.pincode;
+          _lastAutoFilledPincode = place.pincode;
+        }
+
+        if (matchedCountry != null) {
+          _selectedCountry = matchedCountry;
+          widget.model.country = matchedCountry.name;
+          widget.model.countryId =
+              matchedCountry.id > 0 ? matchedCountry.id : null;
+        }
+
+        _pendingDetectedRegion = place.state;
+        _pendingDetectedCity = place.city;
+        if (place.state.isNotEmpty) {
+          _regionController.text = place.state;
+          widget.model.regionState = place.state;
+        }
+        if (place.city.isNotEmpty) {
+          _cityController.text = place.city;
+          widget.model.city = place.city;
+        }
+      });
+
+      if (matchedCountry != null && matchedCountry.id > 0) {
+        await _loadRegions(matchedCountry.id);
+      }
+
+      if (mounted) {
+        setState(() => _isDetectingLocation = false);
+      }
+    } on LocationFetchException catch (e) {
+      if (mounted) {
+        setState(() => _isDetectingLocation = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isDetectingLocation = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to detect location: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
   @override
   void dispose() {
     _geocodeDebounce?.cancel();
     _regionController.removeListener(_onLocationTextChanged);
-    _cityController.removeListener(_onLocationTextChanged);
+    _cityController.removeListener(_onCityTextChanged);
     _venueController.removeListener(_onLocationTextChanged);
     _startDateController.dispose();
     _endDateController.dispose();
@@ -631,7 +795,11 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
           const SizedBox(height: 16),
 
           // Country (Backend API)
-          _buildFieldLabel('Country *'),
+          CountryHeaderWithDetectButton(
+            label: 'Country *',
+            isDetecting: _isDetectingLocation,
+            onDetectTap: _detectCurrentLocation,
+          ),
           const SizedBox(height: 6),
           if (_isLoadingCountries)
             Container(
@@ -694,8 +862,11 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
                   _selectedCountry = val;
                   _selectedRegion = null;
                   _selectedCity = null;
+                  _isProgrammaticLocationUpdate = true;
                   _regionController.clear();
                   _cityController.clear();
+                  _isProgrammaticLocationUpdate = false;
+                  _clearResolvedPincode();
                   if (val != null) {
                     widget.model.country = val.name;
                     widget.model.countryId = val.id > 0 ? val.id : null;
@@ -752,11 +923,16 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
                 setState(() {
                   _selectedRegion = val;
                   _selectedCity = null;
+                  _isProgrammaticLocationUpdate = true;
                   _cityController.clear();
+                  _isProgrammaticLocationUpdate = false;
+                  _clearResolvedPincode();
                   if (val != null) {
                     widget.model.regionState = val.name;
                     widget.model.regionId = val.id > 0 ? val.id : null;
+                    _isProgrammaticLocationUpdate = true;
                     _regionController.text = val.name;
+                    _isProgrammaticLocationUpdate = false;
                     if (val.id > 0) {
                       _loadCities(val.id);
                     } else {
@@ -819,25 +995,18 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
               onChanged: (val) {
                 setState(() {
                   _selectedCity = val;
+                  _clearResolvedPincode();
                   if (val != null) {
                     widget.model.city = val.name;
                     widget.model.cityId = val.id > 0 ? val.id : null;
+                    _isProgrammaticLocationUpdate = true;
                     _cityController.text = val.name;
-                    // Disabled API city pincode prefill for now; pincode is filled via Google Maps location lookup
-                    // if (val.pincode != null && val.pincode!.isNotEmpty) {
-                    //   _pincodeController.text = val.pincode!;
-                    //   widget.model.pincode = val.pincode!;
-                    //   _lastAutoFilledPincode = val.pincode!;
-                    // }
+                    _isProgrammaticLocationUpdate = false;
                   } else {
                     widget.model.city = '';
                     widget.model.cityId = null;
                   }
                 });
-                _scheduleGeocodeFromFields(
-                  immediate: true,
-                  forceOverwritePincode: true,
-                );
               },
               validator: (val) =>
                   val == null && _cityController.text.trim().isEmpty ? 'Please select or enter city' : null,
@@ -855,23 +1024,38 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
             ),
           const SizedBox(height: 16),
 
+          // Venue / Area Address
+          _buildFieldLabel('Venue / Area Address (Optional)'),
+          const SizedBox(height: 6),
+          TextFormField(
+            controller: _venueController,
+            textInputAction: TextInputAction.next,
+            textCapitalization: TextCapitalization.sentences,
+            inputFormatters: const [CapitalizeFirstLetterFormatter(words: false)],
+            decoration: const InputDecoration(
+              hintText: 'Area (e.g. Madhapur), venue address or online location',
+            ),
+          ),
+          const SizedBox(height: 16),
+
           // Pincode / Postal Code
           _buildFieldLabel('Pincode / Postal Code *'),
           const SizedBox(height: 6),
           TextFormField(
             controller: _pincodeController,
             keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.next,
+            textInputAction: TextInputAction.done,
             decoration: const InputDecoration(
-              hintText: 'e.g. 400001 or W1A 1AA',
+              hintText: 'e.g. 500081 or W1A 1AA',
             ),
             validator: (val) =>
                 val == null || val.trim().isEmpty ? 'Please enter pincode / postal code' : null,
           ),
           ResolvedLocationInfoBox(
-            isLoading: _isResolvingGeocode,
+            isLoading: _isResolvingGeocode || _isDetectingLocation,
             latitude: _resolvedLat,
             longitude: _resolvedLng,
+            resolvedArea: _resolvedArea,
             resolvedPincode: _resolvedPincode,
             currentPincode: _pincodeController.text,
             onApplyPincode: (_resolvedPincode != null &&
@@ -884,20 +1068,6 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
                     });
                   }
                 : null,
-          ),
-          const SizedBox(height: 16),
-
-          // Venue Address
-          _buildFieldLabel('Venue Address (Optional)'),
-          const SizedBox(height: 6),
-          TextFormField(
-            controller: _venueController,
-            textInputAction: TextInputAction.done,
-            textCapitalization: TextCapitalization.sentences,
-            inputFormatters: const [CapitalizeFirstLetterFormatter(words: false)],
-            decoration: const InputDecoration(
-              hintText: 'Full venue address or online location',
-            ),
           ),
           const SizedBox(height: 28),
 

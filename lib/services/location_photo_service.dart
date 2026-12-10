@@ -38,6 +38,7 @@ class GeocodedPlaceInfo {
   final double latitude;
   final double longitude;
   final String formattedAddress;
+  final String area;
   final String country;
   final String countryCode;
   final String state;
@@ -48,6 +49,7 @@ class GeocodedPlaceInfo {
     required this.latitude,
     required this.longitude,
     required this.formattedAddress,
+    this.area = '',
     required this.country,
     required this.countryCode,
     required this.state,
@@ -59,6 +61,7 @@ class GeocodedPlaceInfo {
     double? latitude,
     double? longitude,
     String? formattedAddress,
+    String? area,
     String? country,
     String? countryCode,
     String? state,
@@ -69,6 +72,7 @@ class GeocodedPlaceInfo {
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       formattedAddress: formattedAddress ?? this.formattedAddress,
+      area: area ?? this.area,
       country: country ?? this.country,
       countryCode: countryCode ?? this.countryCode,
       state: state ?? this.state,
@@ -195,6 +199,12 @@ class LocationPhotoService {
     String countryCode = '';
     String pincode = '';
 
+    String streetNumber = '';
+    String route = '';
+    String sublocality2 = '';
+    String sublocality1 = '';
+    String neighborhood = '';
+
     for (final r in results) {
       final types = (r['types'] is List)
           ? (r['types'] as List).map((e) => e.toString()).toList()
@@ -223,6 +233,24 @@ class LocationPhotoService {
           final longName = comp['long_name']?.toString().trim() ?? '';
           final shortName = comp['short_name']?.toString().trim() ?? '';
 
+          if (streetNumber.isEmpty && cTypes.contains('street_number')) {
+            streetNumber = longName;
+          }
+          if (route.isEmpty && cTypes.contains('route')) {
+            route = longName;
+          }
+          if (neighborhood.isEmpty && cTypes.contains('neighborhood')) {
+            neighborhood = longName;
+          }
+          if (sublocality2.isEmpty &&
+              cTypes.contains('sublocality_level_2')) {
+            sublocality2 = longName;
+          }
+          if (sublocality1.isEmpty &&
+              (cTypes.contains('sublocality_level_1') ||
+                  cTypes.contains('sublocality'))) {
+            sublocality1 = longName;
+          }
           if (city.isEmpty &&
               (cTypes.contains('locality') ||
                   cTypes.contains('administrative_area_level_2'))) {
@@ -249,10 +277,25 @@ class LocationPhotoService {
 
     if (lat == null || lng == null) return null;
 
+    final roadLine = [streetNumber, route].where((s) => s.isNotEmpty).join(' ');
+    final areaParts = <String>[
+      if (roadLine.isNotEmpty) roadLine,
+      if (neighborhood.isNotEmpty) neighborhood,
+      if (sublocality2.isNotEmpty) sublocality2,
+      if (sublocality1.isNotEmpty) sublocality1,
+    ];
+    final dedupArea = <String>[];
+    for (final p in areaParts) {
+      if (!dedupArea.any((e) => e.toLowerCase() == p.toLowerCase())) {
+        dedupArea.add(p);
+      }
+    }
+
     return GeocodedPlaceInfo(
       latitude: lat,
       longitude: lng,
       formattedAddress: fullAddress,
+      area: dedupArea.join(', '),
       country: country,
       countryCode: countryCode,
       state: state,
@@ -272,12 +315,27 @@ class LocationPhotoService {
     if (lat == null || lng == null) return null;
 
     final addr = data['address'] is Map ? data['address'] as Map : {};
+    final house = (addr['house_number'] ?? '').toString().trim();
+    final road = (addr['road'] ?? addr['pedestrian'] ?? '').toString().trim();
+    final neighbourhood = (addr['neighbourhood'] ??
+            addr['quarter'] ??
+            addr['residential'] ??
+            addr['hamlet'] ??
+            '')
+        .toString()
+        .trim();
+    final suburb = (addr['suburb'] ??
+            addr['city_district'] ??
+            addr['locality'] ??
+            '')
+        .toString()
+        .trim();
     final city = (addr['city'] ??
             addr['town'] ??
             addr['village'] ??
-            addr['suburb'] ??
+            addr['county'] ??
             addr['state_district'] ??
-            '')
+            suburb)
         .toString()
         .trim();
     final state = (addr['state'] ?? '').toString().trim();
@@ -287,10 +345,25 @@ class LocationPhotoService {
     final pincode = (addr['postcode'] ?? '').toString().trim();
     final fullAddress = (data['display_name'] ?? '').toString().trim();
 
+    final roadLine = [house, road].where((s) => s.isNotEmpty).join(' ');
+    final areaParts = <String>[
+      if (roadLine.isNotEmpty) roadLine,
+      if (neighbourhood.isNotEmpty) neighbourhood,
+      if (suburb.isNotEmpty && suburb.toLowerCase() != city.toLowerCase())
+        suburb,
+    ];
+    final dedupArea = <String>[];
+    for (final p in areaParts) {
+      if (!dedupArea.any((e) => e.toLowerCase() == p.toLowerCase())) {
+        dedupArea.add(p);
+      }
+    }
+
     return GeocodedPlaceInfo(
       latitude: lat,
       longitude: lng,
       formattedAddress: fullAddress,
+      area: dedupArea.join(', '),
       country: country,
       countryCode: countryCode,
       state: state,
@@ -336,11 +409,12 @@ class LocationPhotoService {
       debugPrint('⚠️ Google reverseGeocodePlace fallback notice: $e');
     }
 
-    // Fallback or supplement pincode via OpenStreetMap Nominatim (English)
+    // Fallback or supplement pincode/area via OpenStreetMap Nominatim (English)
+    GeocodedPlaceInfo? resolvedPlace = googlePlace;
     try {
       final uri = Uri.parse(
         'https://nominatim.openstreetmap.org/reverse'
-        '?format=jsonv2&lat=$lat&lon=$lng&addressdetails=1&accept-language=en',
+        '?format=jsonv2&lat=$lat&lon=$lng&zoom=18&addressdetails=1&accept-language=en',
       );
       final res = await http.get(
         uri,
@@ -357,30 +431,160 @@ class LocationPhotoService {
             fallbackLat: lat,
             fallbackLng: lng,
           );
-          if (googlePlace != null && nom != null) {
-            return googlePlace.copyWith(
-              pincode: googlePlace.pincode.isNotEmpty
-                  ? googlePlace.pincode
+          if (resolvedPlace != null && nom != null) {
+            resolvedPlace = resolvedPlace.copyWith(
+              pincode: resolvedPlace.pincode.isNotEmpty
+                  ? resolvedPlace.pincode
                   : nom.pincode,
-              city: googlePlace.city.isNotEmpty ? googlePlace.city : nom.city,
-              state:
-                  googlePlace.state.isNotEmpty ? googlePlace.state : nom.state,
-              country: googlePlace.country.isNotEmpty
-                  ? googlePlace.country
+              area: resolvedPlace.area.isNotEmpty
+                  ? resolvedPlace.area
+                  : nom.area,
+              city:
+                  resolvedPlace.city.isNotEmpty ? resolvedPlace.city : nom.city,
+              state: resolvedPlace.state.isNotEmpty
+                  ? resolvedPlace.state
+                  : nom.state,
+              country: resolvedPlace.country.isNotEmpty
+                  ? resolvedPlace.country
                   : nom.country,
-              countryCode: googlePlace.countryCode.isNotEmpty
-                  ? googlePlace.countryCode
+              countryCode: resolvedPlace.countryCode.isNotEmpty
+                  ? resolvedPlace.countryCode
                   : nom.countryCode,
             );
+          } else if (nom != null) {
+            resolvedPlace = nom;
           }
-          if (nom != null) return nom;
         }
       }
     } catch (e) {
       debugPrint('⚠️ Nominatim reverseGeocodePlace notice: $e');
     }
 
-    return googlePlace;
+    // Supplement missing pincode/area via Photon reverse if Nominatim omitted postcode
+    if (resolvedPlace == null ||
+        resolvedPlace.pincode.isEmpty ||
+        resolvedPlace.area.isEmpty) {
+      try {
+        final uri = Uri.parse(
+          'https://photon.komoot.io/reverse?lat=$lat&lon=$lng&lang=en&limit=3',
+        );
+        final res = await http.get(
+          uri,
+          headers: {
+            'User-Agent': 'IDFActivateApp/1.0',
+            'Accept-Language': 'en',
+          },
+        ).timeout(const Duration(seconds: 7));
+        if (res.statusCode == 200) {
+          final jsonMap = jsonDecode(res.body);
+          if (jsonMap is Map && jsonMap['features'] is List) {
+            for (final f in (jsonMap['features'] as List)) {
+              if (f is! Map || f['properties'] is! Map) continue;
+              final props = f['properties'] as Map;
+              final pPin = props['postcode']?.toString().trim() ?? '';
+              final pName = props['name']?.toString().trim() ?? '';
+              final pStreet = props['street']?.toString().trim() ?? '';
+              final pLoc = props['locality']?.toString().trim() ?? '';
+              final pDist = props['district']?.toString().trim() ?? '';
+              final pCity = props['city']?.toString().trim() ?? '';
+              final pState = props['state']?.toString().trim() ?? '';
+              final pCountry = props['country']?.toString().trim() ?? '';
+              final pCode =
+                  props['countrycode']?.toString().trim().toUpperCase() ?? '';
+
+              final areaParts = [
+                if (pStreet.isNotEmpty) pStreet,
+                if (pName.isNotEmpty && pName != pStreet) pName,
+                if (pLoc.isNotEmpty && pLoc != pName) pLoc,
+                if (pDist.isNotEmpty && pDist != pLoc && pDist != pCity) pDist,
+              ].where((s) => !_containsArabicOrNonLatinScript(s)).toList();
+              final pArea = areaParts.join(', ');
+
+              if (resolvedPlace == null) {
+                resolvedPlace = GeocodedPlaceInfo(
+                  latitude: lat,
+                  longitude: lng,
+                  formattedAddress: [pArea, pCity, pState, pPin, pCountry]
+                      .where((s) => s.isNotEmpty)
+                      .join(', '),
+                  area: pArea,
+                  country: pCountry,
+                  countryCode: pCode,
+                  state: pState,
+                  city: pCity.isNotEmpty ? pCity : pDist,
+                  pincode: pPin,
+                );
+              } else {
+                resolvedPlace = resolvedPlace.copyWith(
+                  pincode: resolvedPlace.pincode.isNotEmpty
+                      ? resolvedPlace.pincode
+                      : pPin,
+                  area: resolvedPlace.area.isNotEmpty
+                      ? resolvedPlace.area
+                      : pArea,
+                  city: resolvedPlace.city.isNotEmpty
+                      ? resolvedPlace.city
+                      : pCity,
+                  state: resolvedPlace.state.isNotEmpty
+                      ? resolvedPlace.state
+                      : pState,
+                  country: resolvedPlace.country.isNotEmpty
+                      ? resolvedPlace.country
+                      : pCountry,
+                  countryCode: resolvedPlace.countryCode.isNotEmpty
+                      ? resolvedPlace.countryCode
+                      : pCode,
+                );
+              }
+              if (resolvedPlace.pincode.isNotEmpty) break;
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('⚠️ Photon reverse notice: $e');
+      }
+    }
+
+    // Final area-based pincode fallback via Nominatim search if postcode was still missing
+    final basePlace = resolvedPlace;
+    if (basePlace != null &&
+        basePlace.pincode.isEmpty &&
+        (basePlace.area.isNotEmpty || basePlace.city.isNotEmpty)) {
+      try {
+        final q = [
+          if (basePlace.area.isNotEmpty) basePlace.area,
+          if (basePlace.city.isNotEmpty) basePlace.city,
+          if (basePlace.state.isNotEmpty) basePlace.state,
+          if (basePlace.country.isNotEmpty) basePlace.country,
+        ].join(', ');
+        final uri = Uri.parse(
+          'https://nominatim.openstreetmap.org/search'
+          '?format=jsonv2&addressdetails=1&accept-language=en&limit=3&q=${Uri.encodeComponent(q)}',
+        );
+        final res = await http.get(
+          uri,
+          headers: {
+            'User-Agent': 'IDFActivateApp/1.0',
+            'Accept-Language': 'en',
+          },
+        ).timeout(const Duration(seconds: 6));
+        if (res.statusCode == 200) {
+          final list = jsonDecode(res.body);
+          if (list is List) {
+            for (final item in list) {
+              if (item is! Map) continue;
+              final parsed = _parseNominatimItem(item);
+              if (parsed != null && parsed.pincode.isNotEmpty) {
+                resolvedPlace = basePlace.copyWith(pincode: parsed.pincode);
+                break;
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    return resolvedPlace;
   }
 
   /// Forward-geocodes entered location fields (Address, City, Region/State, Country)
@@ -421,24 +625,60 @@ class LocationPhotoService {
       debugPrint('⚠️ Google forward geocode notice: $e');
     }
 
-    // 2. Fallback to Photon (handles spaces, landmarks, POIs & fuzzy spelling)
+    // 2. Fallback to Photon (limit=5, prioritizing exact area + city/state + pincode)
+    final hasArea = address != null && address.trim().isNotEmpty;
+    final cityNorm = (city ?? '').trim().toLowerCase();
+    final stateNorm = (state ?? '').trim().toLowerCase();
+    final areaTokens = (address ?? '')
+        .trim()
+        .toLowerCase()
+        .split(RegExp(r'[\s,]+'))
+        .where((t) => t.length >= 2)
+        .toList();
+
+    int scorePlace(GeocodedPlaceInfo cand) {
+      int score = 0;
+      if (cand.pincode.isNotEmpty) score += 4;
+      final hay =
+          '${cand.area} ${cand.city} ${cand.state} ${cand.formattedAddress}'
+              .toLowerCase();
+      if (cityNorm.isNotEmpty && hay.contains(cityNorm)) score += 3;
+      if (stateNorm.isNotEmpty && hay.contains(stateNorm)) score += 2;
+      for (final tok in areaTokens) {
+        if (hay.contains(tok)) score += 3;
+      }
+      return score;
+    }
+
     if (place == null) {
-      final photonSuggestions = await _fetchPhotonSuggestions(query, limit: 1);
+      final photonSuggestions = (await _fetchPhotonSuggestions(query, limit: 5))
+          .map((s) => s.resolvedPlace)
+          .whereType<GeocodedPlaceInfo>()
+          .where((p) => !_containsArabicOrNonLatinScript(p.formattedAddress))
+          .toList();
       if (photonSuggestions.isNotEmpty) {
-        final cand = photonSuggestions.first.resolvedPlace;
-        if (cand != null &&
-            !_containsArabicOrNonLatinScript(cand.formattedAddress)) {
-          place = cand;
+        photonSuggestions.sort((a, b) => scorePlace(b).compareTo(scorePlace(a)));
+        final bestPhoton = photonSuggestions.first;
+        // Only accept Photon directly if area tokens matched (when area provided) AND has pincode
+        final areaMatched = !hasArea ||
+            areaTokens.any((t) =>
+                '${bestPhoton.area} ${bestPhoton.formattedAddress}'
+                    .toLowerCase()
+                    .contains(t));
+        if (areaMatched && bestPhoton.pincode.isNotEmpty) {
+          place = bestPhoton;
+        } else if (areaMatched) {
+          place = bestPhoton;
         }
       }
     }
 
-    // 3. Fallback to OpenStreetMap Nominatim search (English)
-    if (place == null) {
+    // 3. Fallback to OpenStreetMap Nominatim search (English, limit=5)
+    if (place == null || (hasArea && place.pincode.isEmpty)) {
       try {
         final uri = Uri.parse(
           'https://nominatim.openstreetmap.org/search'
-          '?format=jsonv2&addressdetails=1&accept-language=en&limit=1&q=${Uri.encodeComponent(query)}',
+          '?format=jsonv2&addressdetails=1&accept-language=en&limit=5&q=${Uri.encodeComponent(query)}',
         );
         final res = await http.get(
           uri,
@@ -449,8 +689,19 @@ class LocationPhotoService {
         ).timeout(const Duration(seconds: 8));
         if (res.statusCode == 200) {
           final data = jsonDecode(res.body);
-          if (data is List && data.isNotEmpty && data.first is Map) {
-            place = _parseNominatimItem(data.first as Map);
+          if (data is List && data.isNotEmpty) {
+            final nomPlaces = data
+                .whereType<Map>()
+                .map((m) => _parseNominatimItem(m))
+                .whereType<GeocodedPlaceInfo>()
+                .toList();
+            if (nomPlaces.isNotEmpty) {
+              nomPlaces.sort((a, b) => scorePlace(b).compareTo(scorePlace(a)));
+              final bestNom = nomPlaces.first;
+              if (place == null || scorePlace(bestNom) >= scorePlace(place)) {
+                place = bestNom;
+              }
+            }
           }
         }
       } catch (e) {
@@ -458,13 +709,14 @@ class LocationPhotoService {
       }
     }
 
-    // 3. If forward geocode got coordinates for city/region but lacked postal_code,
-    // reverse-geocode the center coordinates to prefill pincode.
+    // 4. If forward geocode got coordinates for area/city but lacked postal_code,
+    // reverse-geocode the center coordinates at zoom=18 to prefill exact area pincode.
     if (place != null && place.pincode.isEmpty) {
       final rev = await reverseGeocodePlace(place.latitude, place.longitude);
       if (rev != null && rev.pincode.isNotEmpty) {
         place = place.copyWith(
           pincode: rev.pincode,
+          area: place.area.isNotEmpty ? place.area : rev.area,
           formattedAddress: place.formattedAddress.isNotEmpty
               ? place.formattedAddress
               : rev.formattedAddress,
@@ -665,6 +917,22 @@ class LocationPhotoService {
                 ? district
                 : (locality.isNotEmpty ? locality : county));
 
+        final areaParts = [
+          if (streetLine.isNotEmpty) streetLine,
+          if (name.isNotEmpty &&
+              name.toLowerCase() != effectiveCity.toLowerCase() &&
+              name.toLowerCase() != streetLine.toLowerCase())
+            name,
+          if (locality.isNotEmpty &&
+              locality.toLowerCase() != name.toLowerCase() &&
+              locality.toLowerCase() != effectiveCity.toLowerCase())
+            locality,
+          if (district.isNotEmpty &&
+              district.toLowerCase() != locality.toLowerCase() &&
+              district.toLowerCase() != effectiveCity.toLowerCase())
+            district,
+        ];
+
         results.add(
           PlaceSuggestion(
             placeId: props['osm_id']?.toString() ?? '',
@@ -677,6 +945,7 @@ class LocationPhotoService {
               latitude: lat,
               longitude: lng,
               formattedAddress: description,
+              area: areaParts.join(', '),
               country: country,
               countryCode: countryCode,
               state: state,

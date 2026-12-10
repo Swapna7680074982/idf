@@ -2,10 +2,93 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/theme.dart';
 
+class CountryHeaderWithDetectButton extends StatelessWidget {
+  final String label;
+  final bool isDetecting;
+  final VoidCallback onDetectTap;
+
+  const CountryHeaderWithDetectButton({
+    super.key,
+    this.label = 'Country *',
+    required this.isDetecting,
+    required this.onDetectTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.inter(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        InkWell(
+          onTap: isDetecting ? null : onDetectTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isDetecting) ...[
+                  const SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.8,
+                      color: AppColors.primaryBlue,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Detecting...',
+                    style: GoogleFonts.inter(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryBlue,
+                    ),
+                  ),
+                ] else ...[
+                  const Icon(
+                    Icons.my_location_rounded,
+                    size: 13.5,
+                    color: AppColors.primaryBlue,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Use Current Location',
+                    style: GoogleFonts.inter(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryBlue,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class ResolvedLocationInfoBox extends StatelessWidget {
   final bool isLoading;
   final double? latitude;
   final double? longitude;
+  final String? resolvedArea;
   final String? resolvedPincode;
   final String currentPincode;
   final VoidCallback? onApplyPincode;
@@ -15,6 +98,7 @@ class ResolvedLocationInfoBox extends StatelessWidget {
     required this.isLoading,
     this.latitude,
     this.longitude,
+    this.resolvedArea,
     this.resolvedPincode,
     this.currentPincode = '',
     this.onApplyPincode,
@@ -108,6 +192,20 @@ class ResolvedLocationInfoBox extends StatelessWidget {
                       ),
                   ],
                 ),
+                if (resolvedArea != null && resolvedArea!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Area: ${resolvedArea!}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: const Color(0xFF166534),
+                      height: 1.3,
+                    ),
+                  ),
+                ],
                 if (showApplyPincode) ...[
                   const SizedBox(height: 6),
                   InkWell(
