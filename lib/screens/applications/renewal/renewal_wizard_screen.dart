@@ -34,6 +34,7 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
   int _currentStep = 1; // 1: Institution, 2: Questionnaire, 3: Evidence, 4: Supporting Documents, 5: Review
   bool _isLoading = true;
   bool _isSubmitting = false;
+  bool _supportingValidationAttempted = false;
   late CertificationApplicationModel _model;
   final List<Map<String, dynamic>> _uploadedEvidence = [];
 
@@ -1893,6 +1894,7 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
           ...supportingItems.map(
             (item) => EvidenceUploadTile(
               item: item,
+              showValidationErrors: _supportingValidationAttempted,
               onUpdated: () => setState(() {}),
               onRemove: () {
                 setState(() {
@@ -1960,12 +1962,36 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                   .where((e) => e.isSupportingMaterial && e.willUpload && !e.hasAttachments)
                   .toList();
               if (missingAttachments.isNotEmpty) {
+                setState(() => _supportingValidationAttempted = true);
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
                       missingAttachments.length == 1
                           ? 'Please upload files for "${missingAttachments.first.title}", or select "No" / remove it.'
                           : 'Please upload files for supporting documents marked "Yes", or select "No".',
+                    ),
+                    backgroundColor: const Color(0xFFEF4444),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+                return;
+              }
+              final missingNonOnSiteLocation = _model.evidenceItems.where((e) {
+                return e.isSupportingMaterial &&
+                    e.willUpload &&
+                    e.siteType == 'non_on_site' &&
+                    (e.manualAddress.trim().isEmpty ||
+                        e.manualLatitude == null ||
+                        e.manualLongitude == null);
+              }).toList();
+              if (missingNonOnSiteLocation.isNotEmpty) {
+                setState(() => _supportingValidationAttempted = true);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      missingNonOnSiteLocation.length == 1
+                          ? 'Please enter an address and capture Lat/Long for "${missingNonOnSiteLocation.first.title}".'
+                          : 'Please enter addresses and capture Lat/Long for all Non On Site supporting documents.',
                     ),
                     backgroundColor: const Color(0xFFEF4444),
                     behavior: SnackBarBehavior.floating,

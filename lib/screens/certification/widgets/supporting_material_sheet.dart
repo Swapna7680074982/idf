@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme.dart';
 import '../../../models/certification_model.dart';
+import '../../../services/location_photo_service.dart';
 import '../../../widgets/address_autocomplete_field.dart';
 
 Future<EvidenceItem?> showAddSupportingMaterialSheet(
@@ -30,8 +31,12 @@ class _SupportingMaterialSheetState extends State<_SupportingMaterialSheet> {
   late final TextEditingController _titleController;
   String _siteType = 'on_site'; // 'on_site' | 'non_on_site'
   String _manualAddress = '';
+  String _lastSelectedAddress = '';
   double? _manualLat;
   double? _manualLng;
+  bool _isResolvingCoords = false;
+  String? _addressError;
+  String? _coordsError;
 
   static const _suggestions = [
     'Site Inspection Photo',
@@ -52,7 +57,57 @@ class _SupportingMaterialSheetState extends State<_SupportingMaterialSheet> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _resolveCoordinatesForTypedAddress() async {
+    final addr = _manualAddress.trim();
+    if (addr.isEmpty) {
+      setState(() {
+        _addressError = 'Please enter an address for Non On Site.';
+      });
+      return;
+    }
+    setState(() {
+      _isResolvingCoords = true;
+      _addressError = null;
+      _coordsError = null;
+    });
+    final place =
+        await LocationPhotoService.geocodeFromAddressFields(address: addr);
+    if (!mounted) return;
+    setState(() {
+      _isResolvingCoords = false;
+      if (place != null) {
+        _manualLat = place.latitude;
+        _manualLng = place.longitude;
+        if (place.formattedAddress.isNotEmpty) {
+          _manualAddress = place.formattedAddress;
+        }
+        _lastSelectedAddress = _manualAddress.trim();
+        _coordsError = null;
+      } else {
+        _coordsError =
+            'Could not find Lat & Long for this address. Please select a valid address from suggestions.';
+      }
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_siteType == 'non_on_site') {
+      final addr = _manualAddress.trim();
+      if (addr.isEmpty) {
+        setState(() {
+          _addressError = 'Address is required for Non On Site.';
+          _coordsError = 'Latitude & Longitude is required for Non On Site.';
+        });
+        return;
+      }
+      if (_manualLat == null || _manualLng == null) {
+        await _resolveCoordinatesForTypedAddress();
+        if (!mounted || _manualLat == null || _manualLng == null) {
+          return;
+        }
+      }
+    }
+
     final customTitle = _titleController.text.trim();
     final title = customTitle.isNotEmpty
         ? customTitle
@@ -245,16 +300,44 @@ class _SupportingMaterialSheetState extends State<_SupportingMaterialSheet> {
                 const SizedBox(height: 14),
                 AddressAutocompleteField(
                   initialAddress: _manualAddress,
-                  label: 'Manual Address (Optional)',
+                  label: 'Address *',
                   hintText: 'Search address on Google Maps...',
-                  onChanged: (val) => _manualAddress = val,
+                  errorText: _addressError,
+                  onChanged: (val) {
+                    final changedFromSelected =
+                        val.trim() != _lastSelectedAddress;
+                    setState(() {
+                      _manualAddress = val;
+                      _addressError = null;
+                      _coordsError = null;
+                      if (changedFromSelected) {
+                        _manualLat = null;
+                        _manualLng = null;
+                      }
+                    });
+                  },
                   onPlaceSelected: (addr, lat, lng) {
                     setState(() {
                       _manualAddress = addr;
+                      _lastSelectedAddress = addr.trim();
                       _manualLat = lat;
                       _manualLng = lng;
+                      _addressError = null;
+                      _coordsError = (lat == null || lng == null)
+                          ? 'Could not resolve Lat & Long for this selection.'
+                          : null;
                     });
                   },
+                ),
+                const SizedBox(height: 12),
+                CoordinatesReadOnlyField(
+                  label: 'Latitude & Longitude *',
+                  latitude: _manualLat,
+                  longitude: _manualLng,
+                  isResolving: _isResolvingCoords,
+                  errorText: _coordsError,
+                  canResolve: _manualAddress.trim().isNotEmpty,
+                  onResolveCoordinates: _resolveCoordinatesForTypedAddress,
                 ),
               ],
               const SizedBox(height: 20),
@@ -263,7 +346,7 @@ class _SupportingMaterialSheetState extends State<_SupportingMaterialSheet> {
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton.icon(
-                  onPressed: _submit,
+                  onPressed: _isResolvingCoords ? null : _submit,
                   icon: const Icon(Icons.add_circle_outline_rounded, size: 19),
                   label: Text(
                     'Add Supporting Material',

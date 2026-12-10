@@ -14,12 +14,14 @@ class EvidenceUploadTile extends StatefulWidget {
   final EvidenceItem item;
   final VoidCallback onUpdated;
   final VoidCallback? onRemove;
+  final bool showValidationErrors;
 
   const EvidenceUploadTile({
     super.key,
     required this.item,
     required this.onUpdated,
     this.onRemove,
+    this.showValidationErrors = false,
   });
 
   @override
@@ -32,6 +34,8 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
   bool _isLoadingCamera = false;
   bool _isLoadingFiles = false;
   bool _isStampingLocation = false;
+  bool _isResolvingManualCoords = false;
+  String? _coordsLookupError;
   String? _loadingStatusText;
 
   bool get _isLoadingAny =>
@@ -853,30 +857,124 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    AddressAutocompleteField(
-                      initialAddress: item.manualAddress,
-                      label: 'Manual Address (Optional)',
-                      hintText: 'Search address on Google Maps...',
-                      onChanged: (val) {
-                        item.manualAddress = val;
-                        for (final att in item.attachments) {
-                          if ((att.siteType ?? item.siteType) == 'non_on_site') {
-                            att.locationAddress = val.trim().isNotEmpty ? val.trim() : null;
-                          }
-                        }
-                      },
-                      onPlaceSelected: (addr, lat, lng) {
-                        item.manualAddress = addr;
-                        item.manualLatitude = lat;
-                        item.manualLongitude = lng;
-                        for (final att in item.attachments) {
-                          if ((att.siteType ?? item.siteType) == 'non_on_site') {
-                            att.locationAddress = addr.trim().isNotEmpty ? addr.trim() : null;
-                            att.latitude = lat;
-                            att.longitude = lng;
-                          }
-                        }
-                        widget.onUpdated();
+                    Builder(
+                      builder: (context) {
+                        final isAddrRequired = item.isSupportingMaterial;
+                        final addrEmpty = item.manualAddress.trim().isEmpty;
+                        final missingCoords =
+                            item.manualLatitude == null ||
+                            item.manualLongitude == null;
+                        final addrError = (isAddrRequired &&
+                                widget.showValidationErrors &&
+                                addrEmpty)
+                            ? 'Please enter and select an address for Non On Site.'
+                            : null;
+                        final coordsError = _coordsLookupError ??
+                            ((isAddrRequired &&
+                                    ((widget.showValidationErrors &&
+                                            (addrEmpty || missingCoords)) ||
+                                        (!addrEmpty && missingCoords)))
+                                ? 'Latitude & Longitude is required. Select a suggested address or tap Get Lat/Long.'
+                                : null);
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            AddressAutocompleteField(
+                              initialAddress: item.manualAddress,
+                              label: isAddrRequired
+                                  ? 'Address *'
+                                  : 'Manual Address (Optional)',
+                              hintText: 'Search address on Google Maps...',
+                              errorText: addrError,
+                              onChanged: (val) {
+                                final prevTrimmed = item.manualAddress.trim();
+                                item.manualAddress = val;
+                                if (val.trim() != prevTrimmed &&
+                                    (item.manualLatitude != null ||
+                                        item.manualLongitude != null)) {
+                                  item.manualLatitude = null;
+                                  item.manualLongitude = null;
+                                }
+                                _coordsLookupError = null;
+                                for (final att in item.attachments) {
+                                  if ((att.siteType ?? item.siteType) ==
+                                      'non_on_site') {
+                                    att.locationAddress =
+                                        val.trim().isNotEmpty ? val.trim() : null;
+                                    att.latitude = item.manualLatitude;
+                                    att.longitude = item.manualLongitude;
+                                  }
+                                }
+                              },
+                              onPlaceSelected: (addr, lat, lng) {
+                                item.manualAddress = addr;
+                                item.manualLatitude = lat;
+                                item.manualLongitude = lng;
+                                _coordsLookupError = (addr.trim().isNotEmpty &&
+                                        (lat == null || lng == null))
+                                    ? 'Could not fetch Lat & Long for this selection.'
+                                    : null;
+                                for (final att in item.attachments) {
+                                  if ((att.siteType ?? item.siteType) ==
+                                      'non_on_site') {
+                                    att.locationAddress =
+                                        addr.trim().isNotEmpty ? addr.trim() : null;
+                                    att.latitude = lat;
+                                    att.longitude = lng;
+                                  }
+                                }
+                                widget.onUpdated();
+                              },
+                            ),
+                            if (isAddrRequired) ...[
+                              const SizedBox(height: 10),
+                              CoordinatesReadOnlyField(
+                                label: 'Latitude & Longitude *',
+                                latitude: item.manualLatitude,
+                                longitude: item.manualLongitude,
+                                isResolving: _isResolvingManualCoords,
+                                errorText: coordsError,
+                                canResolve: !addrEmpty,
+                                onResolveCoordinates: () async {
+                                  final query = item.manualAddress.trim();
+                                  if (query.isEmpty) return;
+                                  setState(() {
+                                    _isResolvingManualCoords = true;
+                                    _coordsLookupError = null;
+                                  });
+                                  final place = await LocationPhotoService
+                                      .geocodeFromAddressFields(address: query);
+                                  if (!mounted) return;
+                                  setState(() {
+                                    _isResolvingManualCoords = false;
+                                    if (place != null) {
+                                      item.manualLatitude = place.latitude;
+                                      item.manualLongitude = place.longitude;
+                                      if (place.formattedAddress.isNotEmpty) {
+                                        item.manualAddress =
+                                            place.formattedAddress;
+                                      }
+                                      for (final att in item.attachments) {
+                                        if ((att.siteType ?? item.siteType) ==
+                                            'non_on_site') {
+                                          att.locationAddress =
+                                              item.manualAddress.trim();
+                                          att.latitude = place.latitude;
+                                          att.longitude = place.longitude;
+                                        }
+                                      }
+                                    } else {
+                                      _coordsLookupError =
+                                          'Could not resolve Lat & Long for this address. Please pick a valid suggestion.';
+                                    }
+                                  });
+                                  widget.onUpdated();
+                                },
+                              ),
+                            ],
+                          ],
+                        );
                       },
                     ),
                   ],

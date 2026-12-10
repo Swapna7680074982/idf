@@ -23,6 +23,8 @@ class Step8SupportingDocuments extends StatefulWidget {
 }
 
 class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
+  bool _validationAttempted = false;
+
   Widget _buildHeader() {
     return Container(
       width: double.infinity,
@@ -93,12 +95,38 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
         .toList();
 
     if (missingAttachments.isNotEmpty) {
+      setState(() => _validationAttempted = true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             missingAttachments.length == 1
                 ? 'Please upload files for "${missingAttachments.first.title}", or select "No" / remove it.'
                 : 'Please upload files for supporting documents marked "Yes", or select "No".',
+          ),
+          backgroundColor: const Color(0xFFEF4444),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final missingNonOnSiteLocation = widget.model.evidenceItems.where((e) {
+      return e.isSupportingMaterial &&
+          e.willUpload &&
+          e.siteType == 'non_on_site' &&
+          (e.manualAddress.trim().isEmpty ||
+              e.manualLatitude == null ||
+              e.manualLongitude == null);
+    }).toList();
+
+    if (missingNonOnSiteLocation.isNotEmpty) {
+      setState(() => _validationAttempted = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            missingNonOnSiteLocation.length == 1
+                ? 'Please enter an address and capture Lat/Long for "${missingNonOnSiteLocation.first.title}".'
+                : 'Please enter addresses and capture Lat/Long for all Non On Site supporting documents.',
           ),
           backgroundColor: const Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
@@ -217,6 +245,7 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
                     ...supportingItems.map(
                       (item) => EvidenceUploadTile(
                         item: item,
+                        showValidationErrors: _validationAttempted,
                         onUpdated: () => setState(() {}),
                         onRemove: () {
                           setState(() {

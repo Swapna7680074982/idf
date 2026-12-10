@@ -169,34 +169,61 @@ class ProgramCard extends StatelessWidget {
                     // Footstep Tracking Tag
                     if (program.footStep) ...[
                       const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.infoCardBg,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.infoCardBorder),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.directions_walk_rounded,
-                              size: 13,
-                              color: AppColors.primaryBlue,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.infoCardBg,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AppColors.infoCardBorder),
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              program.targetStep != null && program.targetStep! > 0
-                                  ? 'Step Tracker • ${program.targetStep} steps'
-                                  : 'Step Tracker',
-                              style: GoogleFonts.inter(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primaryBlue,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.directions_walk_rounded,
+                                  size: 13,
+                                  color: AppColors.primaryBlue,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  program.targetStep != null && program.targetStep! > 0
+                                      ? 'Step Tracker • ${program.targetStep} steps'
+                                      : 'Step Tracker',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primaryBlue,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          if (!program.isRegistered && !program.isOrganizer)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 12,
+                                  color: Color(0xFFB45309),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Register to access',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(0xFFB45309),
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
                       ),
                     ],
 

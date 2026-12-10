@@ -10,12 +10,14 @@ class FootstepTrackerHubScreen extends StatefulWidget {
   final int? targetSteps;
   final String? programTitle;
   final String? programId;
+  final bool isRegistered;
 
   const FootstepTrackerHubScreen({
     super.key,
     this.targetSteps,
     this.programTitle,
     this.programId,
+    this.isRegistered = false,
   });
 
   @override
@@ -30,7 +32,7 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (mounted && widget.isRegistered && (widget.programId?.trim().isNotEmpty ?? false)) {
         final int? pid = int.tryParse(widget.programId ?? '');
         _controller.setProgramContext(
           programId: pid,
@@ -46,6 +48,74 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.isRegistered || (widget.programId?.trim().isEmpty ?? true)) {
+      return Scaffold(
+        backgroundColor: AppColors.cardBackground,
+        appBar: AppBar(
+          backgroundColor: AppColors.primaryBlue,
+          foregroundColor: Colors.white,
+          title: Text(
+            'Fitness Step Tracker',
+            style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 60,
+                  height: 60,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFE2E8F0),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 28,
+                    color: Color(0xFF475569),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Registration Required',
+                  style: GoogleFonts.inter(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'The step counter feature is accessible only to individuals registered in a physical activity programme.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(
+                    fontSize: 13.5,
+                    color: const Color(0xFF64748B),
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text('Go Back'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {

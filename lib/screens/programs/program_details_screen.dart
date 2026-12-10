@@ -308,7 +308,8 @@ class _ProgramDetailsScreenState extends State<ProgramDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final blocProgram = context.watch<AppBloc>().state.programs.where((p) => p.id == widget.program.id).firstOrNull;
-    final isRegistered = _currentProgram.isRegistered || (blocProgram?.isRegistered ?? false);
+    final isRegistered = (_currentProgram.isRegistered || (blocProgram?.isRegistered ?? false)) &&
+        !_currentProgram.isOrganizer;
     final activeProgram = _currentProgram.copyWith(isRegistered: isRegistered);
 
     return PopScope(
@@ -458,14 +459,21 @@ class _ProgramDetailsScreenState extends State<ProgramDetailsScreen> {
                       ),
                       const SizedBox(height: 18),
 
-                      if (activeProgram.footStep && activeProgram.status != ProgramStatus.cancelled) ...[
+                      if (activeProgram.footStep &&
+                          activeProgram.status != ProgramStatus.cancelled &&
+                          !activeProgram.isOrganizer) ...[
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppColors.infoCardBorder, width: 1.2),
+                            border: Border.all(
+                              color: isRegistered
+                                  ? AppColors.infoCardBorder
+                                  : const Color(0xFFFDE68A),
+                              width: 1.2,
+                            ),
                             boxShadow: [
                               BoxShadow(
                                 color: AppColors.primaryBlue.withAlpha(15),
@@ -483,12 +491,18 @@ class _ProgramDetailsScreenState extends State<ProgramDetailsScreen> {
                                     width: 40,
                                     height: 40,
                                     decoration: BoxDecoration(
-                                      color: AppColors.infoCardBg,
+                                      color: isRegistered
+                                          ? AppColors.infoCardBg
+                                          : const Color(0xFFFEF3C7),
                                       borderRadius: BorderRadius.circular(12),
                                     ),
-                                    child: const Icon(
-                                      Icons.directions_walk_rounded,
-                                      color: AppColors.primaryBlue,
+                                    child: Icon(
+                                      isRegistered
+                                          ? Icons.directions_walk_rounded
+                                          : Icons.lock_outline_rounded,
+                                      color: isRegistered
+                                          ? AppColors.primaryBlue
+                                          : const Color(0xFFB45309),
                                       size: 22,
                                     ),
                                   ),
@@ -521,13 +535,53 @@ class _ProgramDetailsScreenState extends State<ProgramDetailsScreen> {
                                   ),
                                 ],
                               ),
+                              if (!isRegistered) ...[
+                                const SizedBox(height: 10),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFFBEB),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: const Color(0xFFFDE68A),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.info_outline_rounded,
+                                        size: 15,
+                                        color: Color(0xFFB45309),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'To access the step counter feature, please register for this physical activity programme.',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: const Color(0xFF92400E),
+                                            height: 1.3,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 14),
                               SizedBox(
                                 width: double.infinity,
                                 child: ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
                                     elevation: 0,
-                                    backgroundColor: AppColors.primaryBlue,
+                                    backgroundColor: isRegistered
+                                        ? AppColors.primaryBlue
+                                        : const Color(0xFF64748B),
                                     foregroundColor: Colors.white,
                                     padding: const EdgeInsets.symmetric(vertical: 13),
                                     shape: RoundedRectangleBorder(
@@ -535,17 +589,92 @@ class _ProgramDetailsScreenState extends State<ProgramDetailsScreen> {
                                     ),
                                   ),
                                   onPressed: () {
+                                    if (!isRegistered) {
+                                      showDialog<void>(
+                                        context: context,
+                                        builder: (ctx) => AlertDialog(
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(16),
+                                          ),
+                                          title: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.lock_outline_rounded,
+                                                color: AppColors.primaryBlue,
+                                                size: 22,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  'Registration Required',
+                                                  style: GoogleFonts.inter(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          content: Text(
+                                            'Please register for this physical activity programme to access the Fitness Step Tracker.',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 13.5,
+                                              color: const Color(0xFF475569),
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () => Navigator.of(ctx).pop(),
+                                              child: Text(
+                                                'Cancel',
+                                                style: GoogleFonts.inter(
+                                                  color: const Color(0xFF64748B),
+                                                ),
+                                              ),
+                                            ),
+                                            ElevatedButton(
+                                              onPressed: () {
+                                                Navigator.of(ctx).pop();
+                                                _navigateToRegistration(activeProgram);
+                                              },
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: AppColors.primaryBlue,
+                                                foregroundColor: Colors.white,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius: BorderRadius.circular(10),
+                                                ),
+                                              ),
+                                              child: Text(
+                                                'Register Now',
+                                                style: GoogleFonts.inter(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      return;
+                                    }
+
                                     Navigator.of(context).push(
                                       MaterialPageRoute(
                                         builder: (_) => FootstepTrackerHubScreen(
                                           targetSteps: activeProgram.targetStep,
                                           programTitle: activeProgram.title,
                                           programId: activeProgram.id,
+                                          isRegistered: true,
                                         ),
                                       ),
                                     );
                                   },
-                                  icon: const Icon(Icons.directions_run_rounded, size: 18),
+                                  icon: Icon(
+                                    isRegistered
+                                        ? Icons.directions_run_rounded
+                                        : Icons.lock_outline_rounded,
+                                    size: 18,
+                                  ),
                                   label: Text(
                                     'Open Fitness Step Tracker',
                                     style: GoogleFonts.inter(

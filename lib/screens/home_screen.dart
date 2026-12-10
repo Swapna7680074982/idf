@@ -1246,7 +1246,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 const SizedBox(width: 3),
                                 Text(
-                                  'Step Tracker',
+                                  (!program.isRegistered && !program.isOrganizer)
+                                      ? 'Step Tracker • Register'
+                                      : 'Step Tracker',
                                   style: GoogleFonts.inter(
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w700,

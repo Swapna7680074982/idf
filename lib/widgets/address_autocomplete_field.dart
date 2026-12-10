@@ -8,6 +8,7 @@ class AddressAutocompleteField extends StatefulWidget {
   final String initialAddress;
   final String label;
   final String hintText;
+  final String? errorText;
   final ValueChanged<String>? onChanged;
   final void Function(String address, double? latitude, double? longitude)?
       onPlaceSelected;
@@ -17,6 +18,7 @@ class AddressAutocompleteField extends StatefulWidget {
     this.initialAddress = '',
     this.label = 'Address (Manual Entry)',
     this.hintText = 'Search address on Google Maps...',
+    this.errorText,
     this.onChanged,
     this.onPlaceSelected,
   });
@@ -251,21 +253,55 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+              borderSide: BorderSide(
+                color: (widget.errorText != null && widget.errorText!.isNotEmpty)
+                    ? const Color(0xFFDC2626)
+                    : const Color(0xFFCBD5E1),
+              ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+              borderSide: BorderSide(
+                color: (widget.errorText != null && widget.errorText!.isNotEmpty)
+                    ? const Color(0xFFDC2626)
+                    : const Color(0xFFCBD5E1),
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(
-                color: AppColors.primaryBlue,
+              borderSide: BorderSide(
+                color: (widget.errorText != null && widget.errorText!.isNotEmpty)
+                    ? const Color(0xFFDC2626)
+                    : AppColors.primaryBlue,
                 width: 1.4,
               ),
             ),
           ),
         ),
+        if (widget.errorText != null && widget.errorText!.isNotEmpty) ...[
+          const SizedBox(height: 5),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.error_outline_rounded,
+                size: 14,
+                color: Color(0xFFDC2626),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  widget.errorText!,
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: const Color(0xFFDC2626),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
         if (_suggestions.isNotEmpty)
           Container(
             margin: const EdgeInsets.only(top: 4),
@@ -397,6 +433,165 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+class CoordinatesReadOnlyField extends StatelessWidget {
+  final String label;
+  final double? latitude;
+  final double? longitude;
+  final bool isResolving;
+  final String? errorText;
+  final bool canResolve;
+  final VoidCallback? onResolveCoordinates;
+
+  const CoordinatesReadOnlyField({
+    super.key,
+    this.label = 'Latitude & Longitude *',
+    this.latitude,
+    this.longitude,
+    this.isResolving = false,
+    this.errorText,
+    this.canResolve = false,
+    this.onResolveCoordinates,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasCoords = latitude != null && longitude != null;
+    final hasError = errorText != null && errorText!.isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.inter(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF334155),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: hasCoords
+                ? const Color(0xFFF0FDF4)
+                : (hasError ? const Color(0xFFFEF2F2) : const Color(0xFFF8FAFC)),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: hasError
+                  ? const Color(0xFFDC2626)
+                  : (hasCoords
+                      ? const Color(0xFF86EFAC)
+                      : const Color(0xFFCBD5E1)),
+            ),
+          ),
+          child: Row(
+            children: [
+              if (isResolving) ...[
+                const SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.primaryBlue,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Fetching Lat / Long for address...',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: AppColors.primaryBlue,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ] else ...[
+                Icon(
+                  hasCoords
+                      ? Icons.gps_fixed_rounded
+                      : Icons.location_searching_rounded,
+                  size: 16,
+                  color: hasCoords
+                      ? const Color(0xFF16A34A)
+                      : (hasError
+                          ? const Color(0xFFDC2626)
+                          : const Color(0xFF64748B)),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    hasCoords
+                        ? 'Lat: ${latitude!.toStringAsFixed(6)}°   Long: ${longitude!.toStringAsFixed(6)}°'
+                        : 'Select an address to get Lat & Long',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight:
+                          hasCoords ? FontWeight.w600 : FontWeight.w400,
+                      color: hasCoords
+                          ? const Color(0xFF15803D)
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
+                ),
+                if (!hasCoords && canResolve && onResolveCoordinates != null)
+                  InkWell(
+                    onTap: onResolveCoordinates,
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBlue,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Get Lat/Long',
+                        style: GoogleFonts.inter(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+        if (hasError) ...[
+          const SizedBox(height: 5),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.error_outline_rounded,
+                size: 14,
+                color: Color(0xFFDC2626),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  errorText!,
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: const Color(0xFFDC2626),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
