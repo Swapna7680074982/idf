@@ -30,6 +30,7 @@ class _Step2OrganizerState extends State<Step2Organizer> {
   late TextEditingController _contactPersonController;
   late TextEditingController _phoneController;
   late TextEditingController _emailController;
+  late TextEditingController _otherOrgTypeController;
 
   List<OrganizationType> _orgTypes = [];
   OrganizationType? _selectedOrgType;
@@ -38,11 +39,15 @@ class _Step2OrganizerState extends State<Step2Organizer> {
 
   Country _selectedCountry = CountryData.defaultCountry;
 
+  bool get _isOtherOrgTypeSelected =>
+      (_selectedOrgType?.name.trim().toLowerCase() ?? '') == 'other';
+
   @override
   void initState() {
     super.initState();
     _entityNameController = TextEditingController(text: widget.model.organizingEntityName);
     _contactPersonController = TextEditingController(text: widget.model.contactPerson);
+    _otherOrgTypeController = TextEditingController();
     
     final rawPhone = widget.model.phone.trim();
     if (rawPhone.startsWith('+')) {
@@ -76,9 +81,13 @@ class _Step2OrganizerState extends State<Step2Organizer> {
 
     try {
       final types = await MetadataService.getOrganizationTypes();
+      final list = List<OrganizationType>.from(types);
+      if (!list.any((t) => t.name.trim().toLowerCase() == 'other')) {
+        list.add(const OrganizationType(id: -1, name: 'Other'));
+      }
       if (mounted) {
         setState(() {
-          _orgTypes = types;
+          _orgTypes = list;
           _isLoadingTypes = false;
 
           // Match by organization_type_id only if user had previously chosen one
@@ -86,6 +95,11 @@ class _Step2OrganizerState extends State<Step2Organizer> {
             final matches = _orgTypes.where((t) => t.id == widget.model.organizationTypeId);
             if (matches.isNotEmpty) {
               _selectedOrgType = matches.first;
+              if (_isOtherOrgTypeSelected &&
+                  widget.model.organizationType.trim().isNotEmpty &&
+                  widget.model.organizationType.trim().toLowerCase() != 'other') {
+                _otherOrgTypeController.text = widget.model.organizationType.trim();
+              }
             }
           } else if (widget.model.organizationType.isNotEmpty) {
             final matches = _orgTypes.where(
@@ -93,6 +107,14 @@ class _Step2OrganizerState extends State<Step2Organizer> {
             );
             if (matches.isNotEmpty) {
               _selectedOrgType = matches.first;
+            } else {
+              final otherItem = _orgTypes
+                  .where((t) => t.name.trim().toLowerCase() == 'other')
+                  .firstOrNull;
+              if (otherItem != null) {
+                _selectedOrgType = otherItem;
+                _otherOrgTypeController.text = widget.model.organizationType.trim();
+              }
             }
           }
         });
@@ -113,14 +135,21 @@ class _Step2OrganizerState extends State<Step2Organizer> {
     _contactPersonController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
+    _otherOrgTypeController.dispose();
     super.dispose();
   }
 
   void _handleContinue() {
     if (_formKey.currentState?.validate() ?? false) {
       widget.model.organizingEntityName = _entityNameController.text.trim();
-      widget.model.organizationType = _selectedOrgType?.name ?? '';
-      widget.model.organizationTypeId = _selectedOrgType?.id;
+      final effectiveOrgType = _isOtherOrgTypeSelected
+          ? _otherOrgTypeController.text.trim()
+          : (_selectedOrgType?.name ?? '');
+      widget.model.organizationType = effectiveOrgType;
+      widget.model.organizationTypeId =
+          (_selectedOrgType != null && _selectedOrgType!.id > 0)
+              ? _selectedOrgType!.id
+              : null;
       widget.model.contactPerson = _contactPersonController.text.trim();
       final phoneDigits = _phoneController.text.trim();
       widget.model.phone = phoneDigits.isNotEmpty ? '${_selectedCountry.phoneCode} $phoneDigits' : '';
@@ -237,6 +266,26 @@ class _Step2OrganizerState extends State<Step2Organizer> {
               validator: (val) =>
                   val == null ? 'Please select organization type' : null,
             ),
+          if (_isOtherOrgTypeSelected) ...[
+            const SizedBox(height: 14),
+            _buildFieldLabel('Specify Organization Type *'),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _otherOrgTypeController,
+              textInputAction: TextInputAction.next,
+              textCapitalization: TextCapitalization.words,
+              inputFormatters: const [CapitalizeFirstLetterFormatter(words: true)],
+              decoration: const InputDecoration(
+                hintText: 'Enter type of organization',
+              ),
+              validator: (val) {
+                if (!_isOtherOrgTypeSelected) return null;
+                return (val == null || val.trim().isEmpty)
+                    ? 'Please specify the type of organization'
+                    : null;
+              },
+            ),
+          ],
           const SizedBox(height: 16),
 
           // Contact Person

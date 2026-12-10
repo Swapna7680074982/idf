@@ -89,6 +89,7 @@ class AccountService {
     String? contactEmail,
     String? contactPhone,
     int? organizationTypeId,
+    String? organizationType,
     int? countryId,
     int? regionId,
     int? cityId,
@@ -100,6 +101,9 @@ class AccountService {
     if (contactEmail != null) body['contact_email'] = contactEmail;
     if (contactPhone != null) body['contact_phone'] = contactPhone;
     if (organizationTypeId != null) body['organization_type_id'] = organizationTypeId;
+    if (organizationType != null && organizationType.isNotEmpty) {
+      body['organization_type'] = organizationType;
+    }
     if (countryId != null) body['country_id'] = countryId;
     if (regionId != null) body['region_id'] = regionId;
     if (cityId != null) body['city_id'] = cityId;

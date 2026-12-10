@@ -85,6 +85,7 @@ class PlaceSuggestion {
   final String secondaryText;
   final double? latitude;
   final double? longitude;
+  final GeocodedPlaceInfo? resolvedPlace;
 
   const PlaceSuggestion({
     required this.placeId,
@@ -93,6 +94,7 @@ class PlaceSuggestion {
     required this.secondaryText,
     this.latitude,
     this.longitude,
+    this.resolvedPlace,
   });
 }
 
@@ -297,6 +299,12 @@ class LocationPhotoService {
     );
   }
 
+  static bool _containsArabicOrNonLatinScript(String text) {
+    return RegExp(
+      r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\u0E00-\u0E7F\u4E00-\u9FFF]',
+    ).hasMatch(text);
+  }
+
   /// Reverse-geocodes coordinates into full place details including pincode.
   static Future<GeocodedPlaceInfo?> reverseGeocodePlace(
     double lat,
@@ -306,7 +314,7 @@ class LocationPhotoService {
     try {
       final uri = Uri.parse(
         'https://maps.googleapis.com/maps/api/geocode/json'
-        '?latlng=$lat,$lng&key=$googleApiKey',
+        '?latlng=$lat,$lng&language=en&key=$googleApiKey',
       );
       final res = await http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
@@ -328,15 +336,18 @@ class LocationPhotoService {
       debugPrint('⚠️ Google reverseGeocodePlace fallback notice: $e');
     }
 
-    // Fallback or supplement pincode via OpenStreetMap Nominatim
+    // Fallback or supplement pincode via OpenStreetMap Nominatim (English)
     try {
       final uri = Uri.parse(
         'https://nominatim.openstreetmap.org/reverse'
-        '?format=jsonv2&lat=$lat&lon=$lng&addressdetails=1',
+        '?format=jsonv2&lat=$lat&lon=$lng&addressdetails=1&accept-language=en',
       );
       final res = await http.get(
         uri,
-        headers: {'User-Agent': 'IDFActivateApp/1.0'},
+        headers: {
+          'User-Agent': 'IDFActivateApp/1.0',
+          'Accept-Language': 'en',
+        },
       ).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -395,7 +406,7 @@ class LocationPhotoService {
     try {
       final uri = Uri.parse(
         'https://maps.googleapis.com/maps/api/geocode/json'
-        '?address=${Uri.encodeComponent(query)}&key=$googleApiKey',
+        '?address=${Uri.encodeComponent(query)}&language=en&key=$googleApiKey',
       );
       final res = await http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
@@ -410,16 +421,31 @@ class LocationPhotoService {
       debugPrint('⚠️ Google forward geocode notice: $e');
     }
 
-    // 2. Fallback to OpenStreetMap Nominatim search
+    // 2. Fallback to Photon (handles spaces, landmarks, POIs & fuzzy spelling)
+    if (place == null) {
+      final photonSuggestions = await _fetchPhotonSuggestions(query, limit: 1);
+      if (photonSuggestions.isNotEmpty) {
+        final cand = photonSuggestions.first.resolvedPlace;
+        if (cand != null &&
+            !_containsArabicOrNonLatinScript(cand.formattedAddress)) {
+          place = cand;
+        }
+      }
+    }
+
+    // 3. Fallback to OpenStreetMap Nominatim search (English)
     if (place == null) {
       try {
         final uri = Uri.parse(
           'https://nominatim.openstreetmap.org/search'
-          '?format=jsonv2&addressdetails=1&limit=1&q=${Uri.encodeComponent(query)}',
+          '?format=jsonv2&addressdetails=1&accept-language=en&limit=1&q=${Uri.encodeComponent(query)}',
         );
         final res = await http.get(
           uri,
-          headers: {'User-Agent': 'IDFActivateApp/1.0'},
+          headers: {
+            'User-Agent': 'IDFActivateApp/1.0',
+            'Accept-Language': 'en',
+          },
         ).timeout(const Duration(seconds: 8));
         if (res.statusCode == 200) {
           final data = jsonDecode(res.body);
@@ -485,47 +511,199 @@ class LocationPhotoService {
     );
   }
 
-  /// Fetches Google Maps-style address autocomplete suggestions using the provided API key,
-  /// with Google Places API (New) and OpenStreetMap Nominatim fallbacks.
+  static GeocodedPlaceInfo? _parseGoogleV1Place(Map<dynamic, dynamic> placeMap) {
+    final loc = placeMap['location'];
+    if (loc is! Map) return null;
+    final lat = (loc['latitude'] as num?)?.toDouble();
+    final lng = (loc['longitude'] as num?)?.toDouble();
+    if (lat == null || lng == null) return null;
+
+    final formatted = placeMap['formattedAddress']?.toString() ?? '';
+    String country = '';
+    String countryCode = '';
+    String state = '';
+    String city = '';
+    String pincode = '';
+
+    final components = placeMap['addressComponents'];
+    if (components is List) {
+      for (final comp in components) {
+        if (comp is! Map) continue;
+        final types = (comp['types'] is List)
+            ? (comp['types'] as List).map((e) => e.toString()).toList()
+            : <String>[];
+        final longText = comp['longText']?.toString() ?? '';
+        final shortText = comp['shortText']?.toString() ?? '';
+        if (types.contains('postal_code') && pincode.isEmpty) {
+          pincode = longText;
+        } else if (types.contains('locality') && city.isEmpty) {
+          city = longText;
+        } else if (types.contains('administrative_area_level_2') &&
+            city.isEmpty) {
+          city = longText;
+        } else if (types.contains('administrative_area_level_1') &&
+            state.isEmpty) {
+          state = longText;
+        } else if (types.contains('country')) {
+          country = longText;
+          countryCode = shortText;
+        }
+      }
+    }
+
+    return GeocodedPlaceInfo(
+      latitude: lat,
+      longitude: lng,
+      formattedAddress: formatted,
+      country: country,
+      countryCode: countryCode,
+      state: state,
+      city: city,
+      pincode: pincode,
+    );
+  }
+
+  static Future<List<PlaceSuggestion>> _fetchPhotonSuggestions(
+    String query, {
+    int limit = 8,
+  }) async {
+    try {
+      final uri = Uri.parse(
+        'https://photon.komoot.io/api/?q=${Uri.encodeComponent(query)}&lang=en&limit=$limit',
+      );
+      final res = await http.get(
+        uri,
+        headers: {
+          'User-Agent': 'IDFActivateApp/1.0',
+          'Accept-Language': 'en',
+        },
+      ).timeout(const Duration(seconds: 7));
+      if (res.statusCode != 200) return [];
+
+      final jsonMap = jsonDecode(res.body);
+      if (jsonMap is! Map || jsonMap['features'] is! List) return [];
+
+      final results = <PlaceSuggestion>[];
+      final seen = <String>{};
+
+      for (final feature in (jsonMap['features'] as List)) {
+        if (feature is! Map) continue;
+        final geom = feature['geometry'];
+        final props = feature['properties'];
+        if (geom is! Map || props is! Map) continue;
+
+        final coords = geom['coordinates'];
+        if (coords is! List || coords.length < 2) continue;
+        final lng = (coords[0] as num?)?.toDouble();
+        final lat = (coords[1] as num?)?.toDouble();
+        if (lat == null || lng == null) continue;
+
+        final name = props['name']?.toString().trim() ?? '';
+        final house = props['housenumber']?.toString().trim() ?? '';
+        final street = props['street']?.toString().trim() ?? '';
+        final locality = props['locality']?.toString().trim() ?? '';
+        final district = props['district']?.toString().trim() ?? '';
+        final cityVal = props['city']?.toString().trim() ?? '';
+        final county = props['county']?.toString().trim() ?? '';
+        final state = props['state']?.toString().trim() ?? '';
+        final postcode = props['postcode']?.toString().trim() ?? '';
+        final country = props['country']?.toString().trim() ?? '';
+        final countryCode =
+            props['countrycode']?.toString().trim().toUpperCase() ?? '';
+
+        final streetLine =
+            [house, street].where((s) => s.isNotEmpty).join(' ');
+        final mainText = name.isNotEmpty
+            ? name
+            : (streetLine.isNotEmpty
+                ? streetLine
+                : (cityVal.isNotEmpty
+                    ? cityVal
+                    : (district.isNotEmpty
+                        ? district
+                        : (state.isNotEmpty ? state : country))));
+        if (mainText.isEmpty) continue;
+
+        final rawSecondary = <String>[
+          if (streetLine.isNotEmpty &&
+              streetLine.toLowerCase() != mainText.toLowerCase())
+            streetLine,
+          if (locality.isNotEmpty &&
+              locality.toLowerCase() != mainText.toLowerCase())
+            locality,
+          if (district.isNotEmpty &&
+              district.toLowerCase() != mainText.toLowerCase() &&
+              district.toLowerCase() != locality.toLowerCase())
+            district,
+          if (cityVal.isNotEmpty &&
+              cityVal.toLowerCase() != mainText.toLowerCase())
+            cityVal,
+          if (state.isNotEmpty && state.toLowerCase() != cityVal.toLowerCase())
+            state,
+          if (postcode.isNotEmpty) postcode,
+          if (country.isNotEmpty) country,
+        ];
+
+        final dedupSecondary = <String>[];
+        for (final part in rawSecondary) {
+          if (!dedupSecondary
+              .any((e) => e.toLowerCase() == part.toLowerCase())) {
+            dedupSecondary.add(part);
+          }
+        }
+        final secondaryText = dedupSecondary.join(', ');
+        final description = secondaryText.isNotEmpty
+            ? '$mainText, $secondaryText'
+            : mainText;
+
+        final normKey = description.toLowerCase();
+        if (!seen.add(normKey)) continue;
+
+        final effectiveCity = cityVal.isNotEmpty
+            ? cityVal
+            : (district.isNotEmpty
+                ? district
+                : (locality.isNotEmpty ? locality : county));
+
+        results.add(
+          PlaceSuggestion(
+            placeId: props['osm_id']?.toString() ?? '',
+            description: description,
+            mainText: mainText,
+            secondaryText: secondaryText,
+            latitude: lat,
+            longitude: lng,
+            resolvedPlace: GeocodedPlaceInfo(
+              latitude: lat,
+              longitude: lng,
+              formattedAddress: description,
+              country: country,
+              countryCode: countryCode,
+              state: state,
+              city: effectiveCity,
+              pincode: postcode,
+            ),
+          ),
+        );
+      }
+
+      return results;
+    } catch (e) {
+      debugPrint('⚠️ Photon autocomplete fallback notice: $e');
+      return [];
+    }
+  }
+
+  /// Fetches real Google Maps-style address autocomplete & POI suggestions
+  /// using the configured API key (Places API New + Legacy Autocomplete/Text Search),
+  /// with Photon fuzzy landmark search and OpenStreetMap Nominatim fallbacks.
   static Future<List<PlaceSuggestion>> fetchAddressSuggestions(
     String query,
   ) async {
-    final trimmed = query.trim();
+    final trimmed = query.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (trimmed.length < 2) return [];
 
-    // 1. Google Places Autocomplete (Legacy Web Service)
-    try {
-      final uri = Uri.parse(
-        'https://maps.googleapis.com/maps/api/place/autocomplete/json'
-        '?input=${Uri.encodeComponent(trimmed)}&key=$googleApiKey',
-      );
-      final res = await http.get(uri).timeout(const Duration(seconds: 6));
-      if (res.statusCode == 200) {
-        final jsonMap = jsonDecode(res.body);
-        if (jsonMap is Map &&
-            jsonMap['status'] == 'OK' &&
-            jsonMap['predictions'] is List) {
-          final preds = (jsonMap['predictions'] as List).whereType<Map>();
-          final list = preds.map((p) {
-            final fmt = p['structured_formatting'] is Map
-                ? p['structured_formatting'] as Map
-                : {};
-            final desc = p['description']?.toString() ?? '';
-            return PlaceSuggestion(
-              placeId: p['place_id']?.toString() ?? '',
-              description: desc,
-              mainText: fmt['main_text']?.toString() ?? desc,
-              secondaryText: fmt['secondary_text']?.toString() ?? '',
-            );
-          }).where((s) => s.description.isNotEmpty).toList();
-          if (list.isNotEmpty) return list;
-        }
-      }
-    } catch (e) {
-      debugPrint('⚠️ Google Places Autocomplete notice: $e');
-    }
-
-    // 2. Google Places API (New) Autocomplete
+    // 1. Google Places API (New) Autocomplete
     try {
       final uri = Uri.parse(
         'https://places.googleapis.com/v1/places:autocomplete',
@@ -537,7 +715,7 @@ class LocationPhotoService {
               'Content-Type': 'application/json',
               'X-Goog-Api-Key': googleApiKey,
             },
-            body: jsonEncode({'input': trimmed}),
+            body: jsonEncode({'input': trimmed, 'languageCode': 'en'}),
           )
           .timeout(const Duration(seconds: 6));
       if (res.statusCode == 200) {
@@ -570,79 +748,319 @@ class LocationPhotoService {
               ));
             }
           }
-          if (list.isNotEmpty) return list;
+          if (list.isNotEmpty) {
+            debugPrint('📍 [AddressSearch][Google v1 Autocomplete] "$trimmed" -> ${list.length} results: ${list.map((e) => e.description).toList()}');
+            return list;
+          }
         }
+      } else {
+        debugPrint('⚠️ Google Places v1 Autocomplete (${res.statusCode}): ${res.body}');
       }
     } catch (e) {
       debugPrint('⚠️ Google Places v1 Autocomplete notice: $e');
     }
 
-    // 3. Fallback: OpenStreetMap Nominatim search
+    // 2. Google Places API (New) Text Search (handles landmarks/checkposts/POIs)
     try {
       final uri = Uri.parse(
-        'https://nominatim.openstreetmap.org/search'
-        '?format=jsonv2&addressdetails=1&limit=5&q=${Uri.encodeComponent(trimmed)}',
+        'https://places.googleapis.com/v1/places:searchText',
       );
-      final res = await http.get(
-        uri,
-        headers: {'User-Agent': 'IDFActivateApp/1.0'},
-      ).timeout(const Duration(seconds: 6));
+      final res = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': googleApiKey,
+              'X-Goog-FieldMask':
+                  'places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents',
+            },
+            body: jsonEncode({
+              'textQuery': trimmed,
+              'languageCode': 'en',
+              'pageSize': 10,
+            }),
+          )
+          .timeout(const Duration(seconds: 6));
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        if (data is List) {
+        final jsonMap = jsonDecode(res.body);
+        if (jsonMap is Map && jsonMap['places'] is List) {
           final list = <PlaceSuggestion>[];
-          for (final item in data) {
-            if (item is! Map) continue;
-            final display = item['display_name']?.toString().trim() ?? '';
-            if (display.isEmpty) continue;
-            final parts = display.split(',');
-            final mainText = parts.first.trim();
-            final secText = parts.length > 1
-                ? parts.sublist(1).join(',').trim()
+          for (final p in (jsonMap['places'] as List)) {
+            if (p is! Map) continue;
+            final parsed = _parseGoogleV1Place(p);
+            final displayObj = p['displayName'];
+            final mainText = displayObj is Map
+                ? (displayObj['text']?.toString() ?? '')
                 : '';
+            final formatted = p['formattedAddress']?.toString() ?? '';
+            final desc = formatted.isNotEmpty ? formatted : mainText;
+            if (desc.isEmpty) continue;
             list.add(PlaceSuggestion(
-              placeId: item['place_id']?.toString() ?? '',
-              description: display,
-              mainText: mainText,
-              secondaryText: secText,
-              latitude: double.tryParse(item['lat']?.toString() ?? ''),
-              longitude: double.tryParse(item['lon']?.toString() ?? ''),
+              placeId: p['id']?.toString() ?? '',
+              description: desc,
+              mainText: mainText.isNotEmpty ? mainText : desc.split(',').first.trim(),
+              secondaryText: formatted,
+              latitude: parsed?.latitude,
+              longitude: parsed?.longitude,
+              resolvedPlace: parsed,
             ));
           }
-          return list;
+          if (list.isNotEmpty) {
+            debugPrint('📍 [AddressSearch][Google Legacy] "$trimmed" -> ${list.length} results: ${list.map((e) => e.description).toList()}');
+            return list;
+          }
+        } else if (jsonMap is Map) {
+          debugPrint('⚠️ Google Legacy Autocomplete status=${jsonMap['status']}: ${jsonMap['error_message']}');
         }
       }
     } catch (e) {
-      debugPrint('⚠️ Nominatim autocomplete fallback notice: $e');
+      debugPrint('⚠️ Google Places v1 Text Search notice: $e');
     }
 
-    return [];
+    // 3. Google Places Autocomplete (Legacy Web Service)
+    try {
+      final uri = Uri.parse(
+        'https://maps.googleapis.com/maps/api/place/autocomplete/json'
+        '?input=${Uri.encodeComponent(trimmed)}&language=en&key=$googleApiKey',
+      );
+      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final jsonMap = jsonDecode(res.body);
+        if (jsonMap is Map &&
+            jsonMap['status'] == 'OK' &&
+            jsonMap['predictions'] is List) {
+          final preds = (jsonMap['predictions'] as List).whereType<Map>();
+          final list = preds.map((p) {
+            final fmt = p['structured_formatting'] is Map
+                ? p['structured_formatting'] as Map
+                : {};
+            final desc = p['description']?.toString() ?? '';
+            return PlaceSuggestion(
+              placeId: p['place_id']?.toString() ?? '',
+              description: desc,
+              mainText: fmt['main_text']?.toString() ?? desc,
+              secondaryText: fmt['secondary_text']?.toString() ?? '',
+            );
+          }).where((s) => s.description.isNotEmpty).toList();
+          if (list.isNotEmpty) {
+            debugPrint('📍 [AddressSearch][Google Legacy] "$trimmed" -> ${list.length} results: ${list.map((e) => e.description).toList()}');
+            return list;
+          }
+        } else if (jsonMap is Map) {
+          debugPrint('⚠️ Google Legacy Autocomplete status=${jsonMap['status']}: ${jsonMap['error_message']}');
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ Google Places Autocomplete notice: $e');
+    }
+
+    // 4. Google Places Text Search (Legacy Web Service)
+    try {
+      final uri = Uri.parse(
+        'https://maps.googleapis.com/maps/api/place/textsearch/json'
+        '?query=${Uri.encodeComponent(trimmed)}&language=en&key=$googleApiKey',
+      );
+      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final jsonMap = jsonDecode(res.body);
+        if (jsonMap is Map &&
+            jsonMap['status'] == 'OK' &&
+            jsonMap['results'] is List) {
+          final results = (jsonMap['results'] as List).whereType<Map>();
+          final list = <PlaceSuggestion>[];
+          for (final r in results.take(8)) {
+            final name = r['name']?.toString().trim() ?? '';
+            final formatted = r['formatted_address']?.toString().trim() ?? '';
+            final desc = [
+              if (name.isNotEmpty) name,
+              if (formatted.isNotEmpty &&
+                  !formatted.toLowerCase().startsWith(name.toLowerCase()))
+                formatted,
+            ].join(', ');
+            if (desc.isEmpty) continue;
+            final geom = r['geometry'] is Map ? r['geometry'] as Map : null;
+            final loc = geom?['location'] is Map
+                ? geom!['location'] as Map
+                : null;
+            final lat = (loc?['lat'] as num?)?.toDouble();
+            final lng = (loc?['lng'] as num?)?.toDouble();
+            list.add(PlaceSuggestion(
+              placeId: r['place_id']?.toString() ?? '',
+              description: desc,
+              mainText: name.isNotEmpty ? name : desc,
+              secondaryText: formatted,
+              latitude: lat,
+              longitude: lng,
+            ));
+          }
+          if (list.isNotEmpty) {
+            debugPrint('📍 [AddressSearch][Google Legacy] "$trimmed" -> ${list.length} results: ${list.map((e) => e.description).toList()}');
+            return list;
+          }
+        } else if (jsonMap is Map) {
+          debugPrint('⚠️ Google Legacy Autocomplete status=${jsonMap['status']}: ${jsonMap['error_message']}');
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ Google Places Text Search notice: $e');
+    }
+
+    // 5. Fallback: Photon fuzzy geocoder (works with spaces, landmarks & typos)
+    final mergedResults = <PlaceSuggestion>[];
+    final seenDesc = <String>{};
+    void addUnique(PlaceSuggestion s) {
+      final key = s.description.trim().toLowerCase();
+      if (key.isEmpty || !seenDesc.add(key)) return;
+      mergedResults.add(s);
+    }
+
+    final queryTokens = trimmed
+        .toLowerCase()
+        .split(' ')
+        .where((t) => t.length >= 2)
+        .toList();
+
+    int tokenScore(PlaceSuggestion s) {
+      final text = s.description.toLowerCase();
+      int score = 0;
+      for (final tok in queryTokens) {
+        if (text.contains(tok)) score += 2;
+      }
+      if (queryTokens.isNotEmpty && text.contains(queryTokens.last)) {
+        score += 3; // Prioritize matching the landmark/area keyword
+      }
+      return score;
+    }
+
+    final photonResults = (await _fetchPhotonSuggestions(trimmed, limit: 10))
+        .where((s) => !_containsArabicOrNonLatinScript(s.description));
+    for (final s in photonResults) {
+      addUnique(s);
+    }
+
+    // If multi-word building/tower query missed the core area/complex keyword in OSM,
+    // also search the trailing 1-2 words (e.g. "tower commerzone", "commerzone").
+    if (queryTokens.length >= 2) {
+      final lastToken = queryTokens.last;
+      final hasLastMatch = mergedResults.any(
+        (s) => s.description.toLowerCase().contains(lastToken),
+      );
+      if (!hasLastMatch) {
+        final tailTwo =
+            '${queryTokens[queryTokens.length - 2]} $lastToken';
+        final tailResults = (await _fetchPhotonSuggestions(tailTwo, limit: 8))
+            .where((s) => !_containsArabicOrNonLatinScript(s.description));
+        for (final s in tailResults) {
+          addUnique(s);
+        }
+        if (mergedResults.every(
+          (s) => !s.description.toLowerCase().contains(lastToken),
+        )) {
+          final lastWordResults =
+              (await _fetchPhotonSuggestions(lastToken, limit: 8))
+                  .where((s) => !_containsArabicOrNonLatinScript(s.description));
+          for (final s in lastWordResults) {
+            addUnique(s);
+          }
+        }
+      }
+    }
+
+    if (mergedResults.length < 6) {
+      // 6. Final Fallback / Supplement up to minimum 6 suggestions: OpenStreetMap Nominatim (English)
+      try {
+        final uri = Uri.parse(
+          'https://nominatim.openstreetmap.org/search'
+          '?format=jsonv2&addressdetails=1&accept-language=en&limit=10&q=${Uri.encodeComponent(trimmed)}',
+        );
+        final res = await http.get(
+          uri,
+          headers: {
+            'User-Agent': 'IDFActivateApp/1.0',
+            'Accept-Language': 'en',
+          },
+        ).timeout(const Duration(seconds: 6));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          if (data is List) {
+            for (final item in data) {
+              if (item is! Map) continue;
+              final display = item['display_name']?.toString().trim() ?? '';
+              if (display.isEmpty) continue;
+              final parts = display.split(',');
+              final mainText = parts.first.trim();
+              final secText = parts.length > 1
+                  ? parts.sublist(1).join(',').trim()
+                  : '';
+              addUnique(PlaceSuggestion(
+                placeId: item['place_id']?.toString() ?? '',
+                description: display,
+                mainText: mainText,
+                secondaryText: secText,
+                latitude: double.tryParse(item['lat']?.toString() ?? ''),
+                longitude: double.tryParse(item['lon']?.toString() ?? ''),
+                resolvedPlace: _parseNominatimItem(item),
+              ));
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('⚠️ Nominatim autocomplete fallback notice: $e');
+      }
+    }
+
+    if (queryTokens.length >= 2 && mergedResults.length > 1) {
+      mergedResults.sort((a, b) => tokenScore(b).compareTo(tokenScore(a)));
+    }
+
+    final finalList = mergedResults.take(10).toList();
+    debugPrint(
+      '📍 [AddressSearch][Fallback OSM] "$trimmed" -> ${finalList.length} results:\n'
+      '${finalList.asMap().entries.map((e) => '  ${e.key + 1}. ${e.value.description} (${e.value.latitude}, ${e.value.longitude})').join('\n')}',
+    );
+    return finalList;
   }
 
   /// Resolves a selected Google Place ID (or fallback address) into coordinates & details.
   static Future<GeocodedPlaceInfo?> getPlaceDetails(
     PlaceSuggestion suggestion,
   ) async {
-    if (suggestion.latitude != null && suggestion.longitude != null) {
-      return GeocodedPlaceInfo(
-        latitude: suggestion.latitude!,
-        longitude: suggestion.longitude!,
-        formattedAddress: suggestion.description,
-        country: '',
-        countryCode: '',
-        state: '',
-        city: '',
-        pincode: '',
-      );
+    if (suggestion.resolvedPlace != null) {
+      return suggestion.resolvedPlace;
     }
 
     if (suggestion.placeId.isNotEmpty) {
+      // 1. Try Google Places API (New) Details
+      try {
+        final uri = Uri.parse(
+          'https://places.googleapis.com/v1/places/${Uri.encodeComponent(suggestion.placeId)}?languageCode=en',
+        );
+        final res = await http.get(
+          uri,
+          headers: {
+            'X-Goog-Api-Key': googleApiKey,
+            'X-Goog-FieldMask':
+                'formattedAddress,location,addressComponents',
+          },
+        ).timeout(const Duration(seconds: 6));
+        if (res.statusCode == 200) {
+          final jsonMap = jsonDecode(res.body);
+          if (jsonMap is Map) {
+            final parsed = _parseGoogleV1Place(jsonMap);
+            if (parsed != null) return parsed;
+          }
+        }
+      } catch (e) {
+        debugPrint('⚠️ Google Place v1 Details notice: $e');
+      }
+
+      // 2. Try Google Place Details (Legacy)
       try {
         final uri = Uri.parse(
           'https://maps.googleapis.com/maps/api/place/details/json'
           '?place_id=${Uri.encodeComponent(suggestion.placeId)}'
           '&fields=formatted_address,geometry,address_components'
-          '&key=$googleApiKey',
+          '&language=en&key=$googleApiKey',
         );
         final res = await http.get(uri).timeout(const Duration(seconds: 6));
         if (res.statusCode == 200) {
@@ -657,6 +1075,19 @@ class LocationPhotoService {
       } catch (e) {
         debugPrint('⚠️ Google Place Details notice: $e');
       }
+    }
+
+    if (suggestion.latitude != null && suggestion.longitude != null) {
+      return GeocodedPlaceInfo(
+        latitude: suggestion.latitude!,
+        longitude: suggestion.longitude!,
+        formattedAddress: suggestion.description,
+        country: '',
+        countryCode: '',
+        state: '',
+        city: '',
+        pincode: '',
+      );
     }
 
     return geocodeFromAddressFields(address: suggestion.description);

@@ -28,24 +28,58 @@ class AddressAutocompleteField extends StatefulWidget {
 
 class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
   late final TextEditingController _controller;
+  final FocusNode _focusNode = FocusNode();
+  final GlobalKey _fieldSectionKey = GlobalKey();
   Timer? _debounce;
   int _searchSeq = 0;
   bool _isSearching = false;
   bool _isResolvingPlace = false;
   bool _suppressNextSearch = false;
+  bool _hasSearched = false;
   List<PlaceSuggestion> _suggestions = [];
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: widget.initialAddress);
+    _focusNode.addListener(_onFocusChanged);
+  }
+
+  void _onFocusChanged() {
+    if (_focusNode.hasFocus) {
+      _scrollIntoView(delayMs: 280);
+    }
+  }
+
+  void _scrollIntoView({int delayMs = 0}) {
+    Future<void> run() async {
+      if (!mounted) return;
+      final ctx = _fieldSectionKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      await Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.04,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+
+    if (delayMs > 0) {
+      Future.delayed(Duration(milliseconds: delayMs), () {
+        if (!mounted) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) => run());
+      });
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => run());
+    }
   }
 
   @override
   void didUpdateWidget(covariant AddressAutocompleteField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialAddress != widget.initialAddress &&
-        widget.initialAddress != _controller.text) {
+        widget.initialAddress != _controller.text &&
+        !_focusNode.hasFocus) {
       _suppressNextSearch = true;
       _controller.text = widget.initialAddress;
     }
@@ -54,6 +88,8 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _focusNode.removeListener(_onFocusChanged);
+    _focusNode.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -66,12 +102,13 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
     }
 
     _debounce?.cancel();
-    final trimmed = val.trim();
+    final trimmed = val.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (trimmed.length < 2) {
-      if (_suggestions.isNotEmpty || _isSearching) {
+      if (_suggestions.isNotEmpty || _isSearching || _hasSearched) {
         setState(() {
           _suggestions = [];
           _isSearching = false;
+          _hasSearched = false;
         });
       }
       return;
@@ -87,8 +124,12 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
       if (!mounted || seq != _searchSeq) return;
       setState(() {
         _isSearching = false;
+        _hasSearched = true;
         _suggestions = results;
       });
+      if (results.isNotEmpty) {
+        _scrollIntoView();
+      }
     });
   }
 
@@ -103,6 +144,7 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
     setState(() {
       _suggestions = [];
       _isSearching = false;
+      _hasSearched = false;
       _isResolvingPlace = true;
     });
     widget.onChanged?.call(s.description);
@@ -135,6 +177,7 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
   @override
   Widget build(BuildContext context) {
     return Column(
+      key: _fieldSectionKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
@@ -148,6 +191,7 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
         const SizedBox(height: 6),
         TextField(
           controller: _controller,
+          focusNode: _focusNode,
           onChanged: _onTextChanged,
           textCapitalization: TextCapitalization.sentences,
           style: GoogleFonts.inter(
@@ -191,6 +235,7 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
                           setState(() {
                             _suggestions = [];
                             _isSearching = false;
+                            _hasSearched = false;
                           });
                           widget.onChanged?.call('');
                           widget.onPlaceSelected?.call('', null, null);
@@ -224,7 +269,7 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
         if (_suggestions.isNotEmpty)
           Container(
             margin: const EdgeInsets.only(top: 4),
-            constraints: const BoxConstraints(maxHeight: 210),
+            constraints: const BoxConstraints(maxHeight: 360),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(10),
@@ -245,6 +290,8 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
                   Flexible(
                     child: ListView.separated(
                       shrinkWrap: true,
+                      primary: false,
+                      physics: const ClampingScrollPhysics(),
                       padding: EdgeInsets.zero,
                       itemCount: _suggestions.length,
                       separatorBuilder: (_, _) => const Divider(
@@ -325,6 +372,28 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+        if (_hasSearched &&
+            !_isSearching &&
+            !_isResolvingPlace &&
+            _suggestions.isEmpty &&
+            _controller.text.trim().length >= 2)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Text(
+              'No matching address suggestions found. You can still keep your typed address.',
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                color: const Color(0xFF64748B),
               ),
             ),
           ),

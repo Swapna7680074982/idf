@@ -864,7 +864,6 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
                             att.locationAddress = val.trim().isNotEmpty ? val.trim() : null;
                           }
                         }
-                        widget.onUpdated();
                       },
                       onPlaceSelected: (addr, lat, lng) {
                         item.manualAddress = addr;

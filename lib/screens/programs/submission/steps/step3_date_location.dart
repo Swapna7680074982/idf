@@ -51,15 +51,11 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
   DateTime? _startDate;
   DateTime? _endDate;
 
-  bool _isDetectingLocation = false;
   bool _isResolvingGeocode = false;
   double? _resolvedLat;
   double? _resolvedLng;
-  String? _resolvedAddress;
   String? _resolvedPincode;
   String? _lastAutoFilledPincode;
-  String? _pendingDetectedRegion;
-  String? _pendingDetectedCity;
   int _geocodeSeq = 0;
   Timer? _geocodeDebounce;
 
@@ -175,9 +171,8 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
           _regions = regions;
           _isLoadingRegions = false;
           if (_regions.isNotEmpty) {
-            final targetRegion = (_pendingDetectedRegion ?? widget.model.regionState).trim();
-            final regionIdTarget = _pendingDetectedRegion != null ? null : widget.model.regionId;
-            _pendingDetectedRegion = null;
+            final targetRegion = widget.model.regionState.trim();
+            final regionIdTarget = widget.model.regionId;
 
             // Match region strictly by region_id
             if (regionIdTarget != null && regionIdTarget > 0) {
@@ -225,13 +220,12 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
               }
             }
           } else {
-            final fallbackRegion = (_pendingDetectedRegion ?? widget.model.regionState).trim();
-            _pendingDetectedRegion = null;
+            final fallbackRegion = widget.model.regionState.trim();
             if (fallbackRegion.isNotEmpty) {
               _regionController.text = fallbackRegion;
               widget.model.regionState = fallbackRegion;
             }
-            if (!_isDetectingLocation && _selectedCountry != null) {
+            if (_selectedCountry != null) {
               _scheduleGeocodeFromFields(immediate: true);
             }
           }
@@ -263,9 +257,8 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
           _cities = cities;
           _isLoadingCities = false;
           if (_cities.isNotEmpty) {
-            final targetCity = (_pendingDetectedCity ?? widget.model.city).trim();
-            final cityIdTarget = _pendingDetectedCity != null ? null : widget.model.cityId;
-            _pendingDetectedCity = null;
+            final targetCity = widget.model.city.trim();
+            final cityIdTarget = widget.model.cityId;
 
             // Match city strictly by city_id
             if (cityIdTarget != null && cityIdTarget > 0) {
@@ -311,24 +304,23 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
               if (_selectedCity!.id > 0) {
                 widget.model.cityId = _selectedCity!.id;
               }
-              if (_pincodeController.text.trim().isEmpty &&
-                  _selectedCity!.pincode != null &&
-                  _selectedCity!.pincode!.isNotEmpty) {
-                _pincodeController.text = _selectedCity!.pincode!;
-                widget.model.pincode = _selectedCity!.pincode!;
-                _lastAutoFilledPincode = _selectedCity!.pincode!;
-              }
+              // Disabled API city pincode prefill for now; pincode is filled via Google Maps location lookup
+              // if (_pincodeController.text.trim().isEmpty &&
+              //     _selectedCity!.pincode != null &&
+              //     _selectedCity!.pincode!.isNotEmpty) {
+              //   _pincodeController.text = _selectedCity!.pincode!;
+              //   widget.model.pincode = _selectedCity!.pincode!;
+              //   _lastAutoFilledPincode = _selectedCity!.pincode!;
+              // }
             }
           } else {
-            final fallbackCity = (_pendingDetectedCity ?? widget.model.city).trim();
-            _pendingDetectedCity = null;
+            final fallbackCity = widget.model.city.trim();
             if (fallbackCity.isNotEmpty) {
               _cityController.text = fallbackCity;
               widget.model.city = fallbackCity;
             }
           }
-          if (!_isDetectingLocation &&
-              _selectedCountry != null &&
+          if (_selectedCountry != null &&
               (_selectedCity != null || _cityController.text.trim().isNotEmpty)) {
             _scheduleGeocodeFromFields(immediate: true);
           }
@@ -347,7 +339,6 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
   }
 
   void _onLocationTextChanged() {
-    if (_isDetectingLocation) return;
     _scheduleGeocodeFromFields(immediate: false);
   }
 
@@ -384,7 +375,6 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
         if (place != null) {
           _resolvedLat = place.latitude;
           _resolvedLng = place.longitude;
-          _resolvedAddress = place.formattedAddress;
           _resolvedPincode = place.pincode;
           widget.model.latitude = place.latitude;
           widget.model.longitude = place.longitude;
@@ -406,128 +396,6 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
       runLookup();
     } else {
       _geocodeDebounce = Timer(const Duration(milliseconds: 700), runLookup);
-    }
-  }
-
-  Future<void> _detectCurrentLocation() async {
-    if (_isDetectingLocation) return;
-    setState(() {
-      _isDetectingLocation = true;
-    });
-
-    try {
-      final coords = await LocationPhotoService.getCurrentLocation();
-      final place = await LocationPhotoService.reverseGeocodePlace(
-        coords.latitude,
-        coords.longitude,
-      );
-
-      if (!mounted) return;
-      if (place == null) {
-        setState(() => _isDetectingLocation = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not resolve address from your current location.'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-        return;
-      }
-
-      Country? matchedCountry;
-      if (place.countryCode.isNotEmpty) {
-        final codeTarget = place.countryCode.toLowerCase();
-        final matches = _countries.where(
-          (c) => c.isoCode.trim().toLowerCase() == codeTarget,
-        );
-        if (matches.isNotEmpty) matchedCountry = matches.first;
-      }
-      if (matchedCountry == null && place.country.isNotEmpty) {
-        final nameTarget = place.country.trim().toLowerCase();
-        final matches = _countries.where(
-          (c) =>
-              c.name.trim().toLowerCase() == nameTarget ||
-              c.name.trim().toLowerCase().contains(nameTarget) ||
-              nameTarget.contains(c.name.trim().toLowerCase()),
-        );
-        if (matches.isNotEmpty) matchedCountry = matches.first;
-      }
-      if (matchedCountry == null && place.country.isNotEmpty) {
-        matchedCountry = Country(
-          id: -1,
-          isoCode: place.countryCode,
-          name: place.country,
-          phoneCode: '',
-        );
-        _countries.insert(0, matchedCountry);
-      }
-
-      setState(() {
-        _resolvedLat = place.latitude;
-        _resolvedLng = place.longitude;
-        _resolvedAddress = place.formattedAddress;
-        _resolvedPincode = place.pincode;
-        widget.model.latitude = place.latitude;
-        widget.model.longitude = place.longitude;
-
-        if (place.formattedAddress.isNotEmpty &&
-            _venueController.text.trim().isEmpty) {
-          _venueController.text = place.formattedAddress;
-          widget.model.venueAddress = place.formattedAddress;
-        }
-
-        if (place.pincode.isNotEmpty) {
-          _pincodeController.text = place.pincode;
-          widget.model.pincode = place.pincode;
-          _lastAutoFilledPincode = place.pincode;
-        }
-
-        if (matchedCountry != null) {
-          _selectedCountry = matchedCountry;
-          widget.model.country = matchedCountry.name;
-          widget.model.countryId =
-              matchedCountry.id > 0 ? matchedCountry.id : null;
-        }
-
-        _pendingDetectedRegion = place.state;
-        _pendingDetectedCity = place.city;
-        if (place.state.isNotEmpty) {
-          _regionController.text = place.state;
-          widget.model.regionState = place.state;
-        }
-        if (place.city.isNotEmpty) {
-          _cityController.text = place.city;
-          widget.model.city = place.city;
-        }
-      });
-
-      if (matchedCountry != null && matchedCountry.id > 0) {
-        await _loadRegions(matchedCountry.id);
-      }
-
-      if (mounted) {
-        setState(() => _isDetectingLocation = false);
-      }
-    } on LocationFetchException catch (e) {
-      if (mounted) {
-        setState(() => _isDetectingLocation = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isDetectingLocation = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to detect location: $e'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-      }
     }
   }
 
@@ -763,11 +631,7 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
           const SizedBox(height: 16),
 
           // Country (Backend API)
-          CountryHeaderWithDetectButton(
-            label: 'Country *',
-            isDetecting: _isDetectingLocation,
-            onDetectTap: _detectCurrentLocation,
-          ),
+          _buildFieldLabel('Country *'),
           const SizedBox(height: 6),
           if (_isLoadingCountries)
             Container(
@@ -959,11 +823,12 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
                     widget.model.city = val.name;
                     widget.model.cityId = val.id > 0 ? val.id : null;
                     _cityController.text = val.name;
-                    if (val.pincode != null && val.pincode!.isNotEmpty) {
-                      _pincodeController.text = val.pincode!;
-                      widget.model.pincode = val.pincode!;
-                      _lastAutoFilledPincode = val.pincode!;
-                    }
+                    // Disabled API city pincode prefill for now; pincode is filled via Google Maps location lookup
+                    // if (val.pincode != null && val.pincode!.isNotEmpty) {
+                    //   _pincodeController.text = val.pincode!;
+                    //   widget.model.pincode = val.pincode!;
+                    //   _lastAutoFilledPincode = val.pincode!;
+                    // }
                   } else {
                     widget.model.city = '';
                     widget.model.cityId = null;
@@ -1007,10 +872,8 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
             isLoading: _isResolvingGeocode,
             latitude: _resolvedLat,
             longitude: _resolvedLng,
-            resolvedAddress: _resolvedAddress,
             resolvedPincode: _resolvedPincode,
             currentPincode: _pincodeController.text,
-            currentAddress: _venueController.text,
             onApplyPincode: (_resolvedPincode != null &&
                     _resolvedPincode!.isNotEmpty)
                 ? () {
@@ -1018,15 +881,6 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
                       _pincodeController.text = _resolvedPincode!;
                       widget.model.pincode = _resolvedPincode!;
                       _lastAutoFilledPincode = _resolvedPincode!;
-                    });
-                  }
-                : null,
-            onApplyAddress: (_resolvedAddress != null &&
-                    _resolvedAddress!.isNotEmpty)
-                ? () {
-                    setState(() {
-                      _venueController.text = _resolvedAddress!;
-                      widget.model.venueAddress = _resolvedAddress!;
                     });
                   }
                 : null,

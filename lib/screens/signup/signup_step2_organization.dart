@@ -44,6 +44,10 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
   final _contactPhoneController = TextEditingController();
   final _regionController = TextEditingController();
   final _cityController = TextEditingController();
+  final _otherOrgTypeController = TextEditingController();
+
+  bool get _isOtherOrgTypeSelected =>
+      (_selectedOrgType?.name.trim().toLowerCase() ?? '') == 'other';
 
   List<OrganizationType> _orgTypes = [];
   List<Country> _countries = [];
@@ -78,8 +82,12 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
       final countries = await MetadataService.getCountries();
 
       if (mounted) {
+        final typesList = List<OrganizationType>.from(types);
+        if (!typesList.any((t) => t.name.trim().toLowerCase() == 'other')) {
+          typesList.add(const OrganizationType(id: -1, name: 'Other'));
+        }
         setState(() {
-          _orgTypes = types;
+          _orgTypes = typesList;
           _countries = countries;
           if (_orgTypes.isNotEmpty) _selectedOrgType = _orgTypes.first;
           if (_countries.isNotEmpty) {
@@ -168,6 +176,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
     _contactPhoneController.dispose();
     _regionController.dispose();
     _cityController.dispose();
+    _otherOrgTypeController.dispose();
     super.dispose();
   }
 
@@ -192,6 +201,20 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
       );
       return;
     }
+
+    if (_isOtherOrgTypeSelected && _otherOrgTypeController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please specify the type of organization'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    final effectiveOrgType = _isOtherOrgTypeSelected
+        ? _otherOrgTypeController.text.trim()
+        : (_selectedOrgType?.name ?? '');
 
     if (_selectedCountry == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -269,7 +292,11 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
             ? widget.confirmPassword
             : widget.password,
         organizationName: orgName,
-        organizationTypeId: _selectedOrgType?.id,
+        organizationTypeId:
+            (_selectedOrgType != null && _selectedOrgType!.id > 0)
+                ? _selectedOrgType!.id
+                : null,
+        organizationType: effectiveOrgType,
         countryId: _selectedCountry?.id,
         regionId: _selectedRegion?.id,
         cityId: _selectedCity?.id,
@@ -310,7 +337,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
               phone: widget.phone,
               password: widget.password,
               organizationName: orgName,
-              organizationType: _selectedOrgType?.name ?? '',
+              organizationType: effectiveOrgType,
               country: _selectedCountry?.name ?? '',
               state: chosenState,
               city: chosenCity,
@@ -399,6 +426,16 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                       });
                     },
                   ),
+                  if (_isOtherOrgTypeSelected) ...[
+                    const SizedBox(height: 16),
+                    CustomTextField(
+                      label: 'Specify Organization Type',
+                      hintText: 'Enter your organization type',
+                      controller: _otherOrgTypeController,
+                      capitalizeWords: true,
+                      textInputAction: TextInputAction.next,
+                    ),
+                  ],
                   const SizedBox(height: 16),
 
                   // Country

@@ -10,6 +10,7 @@ import 'steps/step4_organizational.dart';
 import 'steps/step5_individual.dart';
 import 'steps/step6_scalability.dart';
 import 'steps/step7_evidence.dart';
+import 'steps/step8_supporting_documents.dart';
 import 'steps/step8_review.dart';
 import 'steps/step9_confirmation.dart';
 
@@ -84,7 +85,7 @@ class _CertificationWizardScreenState extends State<CertificationWizardScreen> {
       return;
     }
 
-    if (_currentStep < 9) {
+    if (_currentStep < 10) {
       setState(() {
         _currentStep++;
       });
@@ -257,6 +258,13 @@ class _CertificationWizardScreenState extends State<CertificationWizardScreen> {
           onBack: _previousStep,
         );
       case 8:
+        return Step8SupportingDocuments(
+          key: stepKey,
+          model: _model,
+          onContinue: _nextStep,
+          onBack: _previousStep,
+        );
+      case 9:
         return Step8Review(
           key: stepKey,
           model: _model,
@@ -265,7 +273,7 @@ class _CertificationWizardScreenState extends State<CertificationWizardScreen> {
           onEditDetails: () => _jumpToStep(2),
           onJumpToStep: _jumpToStep,
         );
-      case 9:
+      case 10:
         return Step9Confirmation(
           key: stepKey,
           model: _model,

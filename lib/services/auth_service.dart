@@ -15,6 +15,7 @@ class AuthService {
     required String confirmPassword,
     required String organizationName,
     int? organizationTypeId,
+    String? organizationType,
     int? countryId,
     int? regionId,
     int? cityId,
@@ -37,7 +38,9 @@ class AuthService {
       },
       'organization': {
         'name': organizationName,
-        'organization_type_id': organizationTypeId,
+        'organization_type_id': ?organizationTypeId,
+        if (organizationType != null && organizationType.isNotEmpty)
+          'organization_type': organizationType,
         'country_id': countryId,
         'region_id': regionId,
         'city_id': cityId,

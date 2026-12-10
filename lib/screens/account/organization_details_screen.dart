@@ -32,6 +32,7 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
   late TextEditingController _contactPersonController;
   late TextEditingController _contactEmailController;
   late TextEditingController _contactPhoneController;
+  late TextEditingController _otherOrgTypeController;
 
   late String _selectedOrgType;
   int? _selectedOrgTypeId;
@@ -42,6 +43,9 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
   Country _contactCountry = CountryData.defaultCountry;
   bool _isLoading = true;
   bool _isSaving = false;
+
+  bool get _isOtherOrgTypeSelected =>
+      _selectedOrgType.trim().toLowerCase() == 'other';
 
   final List<String> _orgTypes = [
     'Institution',
@@ -58,9 +62,19 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
     super.initState();
     final user = context.read<AppBloc>().state.user;
     _orgNameController = TextEditingController(text: user.organizationName);
-    _selectedOrgType = _orgTypes.contains(user.organizationType)
-        ? user.organizationType
-        : _orgTypes.first;
+    _otherOrgTypeController = TextEditingController();
+    final savedOrgType = user.organizationType.trim();
+    final matchedInit = _orgTypes
+        .where((t) => t.toLowerCase() == savedOrgType.toLowerCase())
+        .firstOrNull;
+    if (matchedInit != null) {
+      _selectedOrgType = matchedInit;
+    } else if (savedOrgType.isNotEmpty) {
+      _selectedOrgType = 'Other';
+      _otherOrgTypeController.text = savedOrgType;
+    } else {
+      _selectedOrgType = _orgTypes.first;
+    }
     _selectedOrgTypeId = user.organizationTypeId;
     _countryId = user.countryId;
     _regionId = user.regionId;
@@ -133,10 +147,12 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
         _backendOrgTypesList.addAll(backendOrgTypes);
 
         for (final t in backendOrgTypes) {
-          if (!_orgTypes.contains(t.name)) {
+          if (!_orgTypes.any((existing) => existing.toLowerCase() == t.name.toLowerCase())) {
             _orgTypes.add(t.name);
           }
         }
+        _orgTypes.removeWhere((t) => t.trim().toLowerCase() == 'other');
+        _orgTypes.add('Other');
         if (effectiveOrgTypeId != null) {
           final matched = backendOrgTypes.where((t) => t.id == effectiveOrgTypeId).firstOrNull;
           if (matched != null) {
@@ -226,19 +242,29 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
           }
 
           if (resolvedOrgType.isNotEmpty) {
-            if (!_orgTypes.contains(resolvedOrgType)) {
-              _orgTypes.add(resolvedOrgType);
+            final exactMatch = _orgTypes
+                .where((t) => t.toLowerCase() == resolvedOrgType.toLowerCase())
+                .firstOrNull;
+            if (exactMatch != null) {
+              _selectedOrgType = exactMatch;
+            } else {
+              _selectedOrgType = 'Other';
+              _otherOrgTypeController.text = resolvedOrgType;
             }
-            _selectedOrgType = resolvedOrgType;
           }
           _isLoading = false;
         });
+
+        final syncedOrgType = _isOtherOrgTypeSelected &&
+                _otherOrgTypeController.text.trim().isNotEmpty
+            ? _otherOrgTypeController.text.trim()
+            : _selectedOrgType;
 
         // Also synchronize AppBloc user state so cached state/city are updated
         context.read<AppBloc>().add(
           UpdateUserProfileRequested(
             organizationName: resolvedOrgName,
-            organizationType: _selectedOrgType,
+            organizationType: syncedOrgType,
             country: resolvedCountry,
             state: resolvedRegion,
             city: resolvedCity,
@@ -267,6 +293,7 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
     _contactPersonController.dispose();
     _contactEmailController.dispose();
     _contactPhoneController.dispose();
+    _otherOrgTypeController.dispose();
     super.dispose();
   }
 
@@ -295,6 +322,9 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
           orgTypeId = match.id;
         }
       }
+      final effectiveOrgType = _isOtherOrgTypeSelected
+          ? _otherOrgTypeController.text.trim()
+          : _selectedOrgType;
 
       try {
         await AccountService.updateOrganizationDetails(
@@ -304,6 +334,7 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
           contactEmail: contactEmail.isNotEmpty ? contactEmail : null,
           contactPhone: fullContactPhone,
           organizationTypeId: orgTypeId,
+          organizationType: effectiveOrgType,
           countryId: _countryId,
           regionId: _regionId,
           cityId: _cityId,
@@ -313,7 +344,7 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
           context.read<AppBloc>().add(
                 UpdateUserProfileRequested(
                   organizationName: orgName,
-                  organizationType: _selectedOrgType,
+                  organizationType: effectiveOrgType,
                   country: _countryController.text.trim(),
                   state: _stateController.text.trim(),
                   city: _cityController.text.trim(),
@@ -415,6 +446,23 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
                       _buildFieldLabel('Organization Type'),
                       const SizedBox(height: 8),
                       _buildDropdown(),
+                      if (_isOtherOrgTypeSelected) ...[
+                        const SizedBox(height: 16),
+                        _buildFieldLabel('Specify Organization Type'),
+                        const SizedBox(height: 8),
+                        _buildTextField(
+                          controller: _otherOrgTypeController,
+                          hintText: 'Enter type of organization',
+                          capitalizeWords: true,
+                          textInputAction: TextInputAction.next,
+                          validator: (val) {
+                            if (!_isOtherOrgTypeSelected) return null;
+                            return (val == null || val.trim().isEmpty)
+                                ? 'Please specify organization type'
+                                : null;
+                          },
+                        ),
+                      ],
                       const SizedBox(height: 20),
 
                       // Country
