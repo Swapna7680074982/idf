@@ -3,6 +3,28 @@ import 'api_client.dart';
 import 'api_config.dart';
 
 class SupportService {
+  /// GET /api/support/contact (with /api/v1/support/contact & /api/public/contact fallbacks)
+  static Future<SupportContactInfo> getSupportContact() async {
+    final endpoints = [
+      ApiConfig.supportContact,
+      ApiConfig.supportContactV1,
+      ApiConfig.publicContact,
+    ];
+
+    for (final url in endpoints) {
+      try {
+        final response = await ApiClient.get(url);
+        if (response is Map<String, dynamic>) {
+          return SupportContactInfo.fromJson(response);
+        }
+      } catch (_) {
+        // Try next alias endpoint
+      }
+    }
+
+    return const SupportContactInfo();
+  }
+
   /// GET /api/support/issue-types - Get Support Issue Types (Public)
   static Future<List<SupportIssueType>> getIssueTypes() async {
     final response = await ApiClient.get(ApiConfig.supportIssueTypes);

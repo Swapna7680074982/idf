@@ -72,6 +72,9 @@ class Step8Review extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isMissingEvidence = model.hasMissingRequiredEvidence;
+    final hasSupportingDocs = model.evidenceItems.any(
+      (e) => e.isSupportingMaterial && e.willUpload && e.hasAttachments,
+    );
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -136,7 +139,9 @@ class Step8Review extends StatelessWidget {
                         ),
                         _buildStatusRow(
                           'Supporting Documents',
-                          isDone: true,
+                          isDone: hasSupportingDocs,
+                          isBadgeIncomplete: !hasSupportingDocs,
+                          incompleteLabel: 'Required',
                           onEdit: () => onJumpToStep?.call(8),
                         ),
                       ],

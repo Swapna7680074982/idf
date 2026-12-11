@@ -90,6 +90,25 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
   }
 
   void _handleContinue() {
+    final supportingItems = widget.model.evidenceItems
+        .where((e) => e.isSupportingMaterial)
+        .toList();
+
+    if (supportingItems.isEmpty ||
+        !supportingItems.any((e) => e.willUpload && e.hasAttachments)) {
+      setState(() => _validationAttempted = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please add and upload at least one supporting document to continue.',
+          ),
+          backgroundColor: Color(0xFFEF4444),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     final missingAttachments = widget.model.evidenceItems
         .where((e) => e.isSupportingMaterial && e.willUpload && !e.hasAttachments)
         .toList();
@@ -179,7 +198,7 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Add any extra supporting documents or photos here. Choose "On Site" to stamp GPS location onto photos, or "Non On Site" to search and attach an address without modifying the image.',
+                            'Add at least one supporting document or photo here. Choose "On Site" to stamp GPS location onto photos, or "Non On Site" to enter a required address and Lat/Long without modifying the image.',
                             style: GoogleFonts.inter(
                               fontSize: 12,
                               color: const Color(0xFF1D4ED8),
@@ -200,9 +219,15 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
                         vertical: 24,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: _validationAttempted
+                            ? const Color(0xFFFEF2F2)
+                            : const Color(0xFFF8FAFC),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(
+                          color: _validationAttempted
+                              ? const Color(0xFFFCA5A5)
+                              : const Color(0xFFE2E8F0),
+                        ),
                       ),
                       child: Column(
                         children: [
@@ -210,31 +235,39 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFE0F2FE),
+                              color: _validationAttempted
+                                  ? const Color(0xFFFEE2E2)
+                                  : const Color(0xFFE0F2FE),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.note_add_outlined,
-                              color: AppColors.primaryBlue,
+                              color: _validationAttempted
+                                  ? const Color(0xFFDC2626)
+                                  : AppColors.primaryBlue,
                               size: 22,
                             ),
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            'No supporting documents added yet',
+                            'At least 1 supporting document required',
                             style: GoogleFonts.inter(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: const Color(0xFF0F172A),
+                              color: _validationAttempted
+                                  ? const Color(0xFF991B1B)
+                                  : const Color(0xFF0F172A),
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Optional: attach additional certificates, letters, brochures, or venue photos to strengthen your application.',
+                            'Please add and upload at least one supporting document (certificate, letter, brochure, or venue photo) to continue.',
                             textAlign: TextAlign.center,
                             style: GoogleFonts.inter(
                               fontSize: 12,
-                              color: const Color(0xFF64748B),
+                              color: _validationAttempted
+                                  ? const Color(0xFFB91C1C)
+                                  : const Color(0xFF64748B),
                               height: 1.35,
                             ),
                           ),

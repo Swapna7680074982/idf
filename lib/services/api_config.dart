@@ -80,6 +80,9 @@ class ApiConfig {
   // 10. Support & Tickets
   static String get supportIssueTypes => '$baseUrl/api/support/issue-types';
   static String get supportTickets => '$baseUrl/api/support/tickets';
+  static String get supportContact => '$baseUrl/api/support/contact';
+  static String get supportContactV1 => '$baseUrl/api/v1/support/contact';
+  static String get publicContact => '$baseUrl/api/public/contact';
 
   // 11. Notifications
   static String get notifications => '$baseUrl/api/notifications';

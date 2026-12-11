@@ -1830,7 +1830,7 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Add optional supporting documents or photos. Choose "On Site" to stamp GPS location onto photos, or "Non On Site" to search and attach an address manually.',
+                  'Add at least one supporting document or photo. Choose "On Site" to stamp GPS location onto photos, or "Non On Site" to enter a required address and Lat/Long.',
                   style: GoogleFonts.inter(
                     fontSize: 11.5,
                     color: const Color(0xFF1D4ED8),
@@ -1849,9 +1849,15 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
             margin: const EdgeInsets.only(bottom: 14),
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: _supportingValidationAttempted
+                  ? const Color(0xFFFEF2F2)
+                  : Colors.white,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(
+                color: _supportingValidationAttempted
+                    ? const Color(0xFFFCA5A5)
+                    : const Color(0xFFE2E8F0),
+              ),
             ),
             child: Column(
               children: [
@@ -1859,31 +1865,39 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE0F2FE),
+                    color: _supportingValidationAttempted
+                        ? const Color(0xFFFEE2E2)
+                        : const Color(0xFFE0F2FE),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.note_add_outlined,
-                    color: AppColors.primaryBlue,
+                    color: _supportingValidationAttempted
+                        ? const Color(0xFFDC2626)
+                        : AppColors.primaryBlue,
                     size: 21,
                   ),
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'No supporting documents added yet',
+                  'At least 1 supporting document required',
                   style: GoogleFonts.inter(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF0F172A),
+                    color: _supportingValidationAttempted
+                        ? const Color(0xFF991B1B)
+                        : const Color(0xFF0F172A),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Tap below to add supporting documents and choose On Site or Non On Site.',
+                  'Please add and upload at least one supporting document and choose On Site or Non On Site.',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.inter(
                     fontSize: 12,
-                    color: const Color(0xFF64748B),
+                    color: _supportingValidationAttempted
+                        ? const Color(0xFFB91C1C)
+                        : const Color(0xFF64748B),
                     height: 1.35,
                   ),
                 ),
@@ -1958,6 +1972,23 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
           height: 48,
           child: ElevatedButton(
             onPressed: () {
+              final supportingList = _model.evidenceItems
+                  .where((e) => e.isSupportingMaterial)
+                  .toList();
+              if (supportingList.isEmpty ||
+                  !supportingList.any((e) => e.willUpload && e.hasAttachments)) {
+                setState(() => _supportingValidationAttempted = true);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Please add and upload at least one supporting document to continue.',
+                    ),
+                    backgroundColor: Color(0xFFEF4444),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+                return;
+              }
               final missingAttachments = _model.evidenceItems
                   .where((e) => e.isSupportingMaterial && e.willUpload && !e.hasAttachments)
                   .toList();
@@ -2112,7 +2143,9 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
               ),
               _buildStatusRow(
                 'Supporting Documents',
-                isDone: true,
+                isDone: _model.evidenceItems.any(
+                  (e) => e.isSupportingMaterial && e.willUpload && e.hasAttachments,
+                ),
                 onEdit: () => setState(() => _currentStep = 4),
               ),
             ],
