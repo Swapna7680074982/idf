@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 // import '../../core/badge_utils.dart';
 import '../../core/theme.dart';
 import '../../providers/step_tracker_controller.dart';
+import '../../widgets/edit_step_target_dialog.dart';
 import 'fitness_history_screen.dart';
 
 class FitnessStepTrackerScreen extends StatefulWidget {
@@ -55,6 +56,445 @@ class _FitnessStepTrackerScreenState extends State<FitnessStepTrackerScreen>
   void dispose() {
     _pulseController.dispose();
     super.dispose();
+  }
+
+  void _showEditTargetDialog(BuildContext context) {
+    showEditStepTargetDialog(context, _controller);
+  }
+
+  void _showPausedInfoPopup(BuildContext context) {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withAlpha(30),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                height: 64,
+                width: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFFFEF3C7),
+                ),
+                child: const Icon(
+                  Icons.pause_rounded,
+                  color: Color(0xFFD97706),
+                  size: 34,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Tracking Paused',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Your ${_controller.steps} walked steps are saved on this device and have NOT been submitted yet.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 13.5,
+                  color: const Color(0xFF475569),
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.infoCardBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      color: AppColors.primaryBlue,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Steps are sent only when you click Submit. Tap Resume to continue walking, or Submit when finished.',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryDark,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        side: const BorderSide(color: AppColors.border),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _controller.startTracking();
+                      },
+                      child: Text(
+                        'Resume',
+                        style: GoogleFonts.inter(
+                          color: AppColors.primaryBlue,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        elevation: 0,
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(
+                        'OK',
+                        style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showSubmitConfirmationPopup(BuildContext context) {
+    final sessionSteps = _controller.steps;
+    final sessionDist = StepTrackerController.calculateDistanceKm(sessionSteps);
+    final sessionCal = StepTrackerController.calculateCalories(sessionSteps);
+    final sessionSecs = _controller.activeSeconds;
+    final mins = sessionSecs ~/ 60;
+    final secs = sessionSecs % 60;
+    final sessionTime = '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withAlpha(30),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                height: 64,
+                width: 64,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFFDCFCE7),
+                ),
+                child: const Icon(
+                  Icons.send_rounded,
+                  color: Color(0xFF16A34A),
+                  size: 30,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Submit Final Steps?',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.cardBackground,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      '$sessionSteps steps',
+                      style: GoogleFonts.inter(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${sessionDist.toStringAsFixed(2)} km  •  $sessionCal kcal  •  $sessionTime',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      color: Color(0xFFD97706),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'One-Time Submission: Steps are sent only on Submit and saved to History. After submitting once, tracking & submit buttons will be disabled for this programme.',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF92400E),
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Want to walk more first? Tap Cancel and use Pause instead.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 11.5,
+                  color: const Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        side: const BorderSide(color: AppColors.border),
+                      ),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(
+                        'Cancel',
+                        style: GoogleFonts.inter(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        elevation: 0,
+                        backgroundColor: const Color(0xFF16A34A),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        final ok = await _controller.submitSessionSteps();
+                        if (!mounted) return;
+                        if (ok) {
+                          _showSubmittedSuccessDialog(sessionSteps);
+                        } else if (_controller.lastSyncError != null &&
+                            _controller.lastSyncError!.isNotEmpty) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(_controller.lastSyncError!),
+                              backgroundColor: const Color(0xFFDC2626),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
+                      child: Text(
+                        'Submit Steps',
+                        style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showSubmittedSuccessDialog(int submittedSteps) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                height: 64,
+                width: 64,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFFDCFCE7),
+                ),
+                child: const Icon(
+                  Icons.check_circle_rounded,
+                  color: Color(0xFF16A34A),
+                  size: 36,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Steps Submitted!',
+                style: GoogleFonts.inter(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '$submittedSteps steps have been submitted to your History. Further submissions for this programme are now disabled.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: const Color(0xFF475569),
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => FitnessHistoryScreen(
+                              programId: widget.programId,
+                            ),
+                          ),
+                        );
+                      },
+                      child: Text(
+                        'View History',
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryBlue,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        elevation: 0,
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(
+                        'Done',
+                        style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showResetConfirmation(BuildContext context) {
@@ -111,7 +551,7 @@ class _FitnessStepTrackerScreenState extends State<FitnessStepTrackerScreen>
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'This will sync and clear your current active session steps and active timer.\n\nAre you sure you want to continue?',
+                  'This will clear your unsubmitted session steps and active timer without sending them to the server.\n\nAre you sure you want to continue?',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.inter(
                     fontSize: 13.5,
@@ -245,8 +685,8 @@ class _FitnessStepTrackerScreenState extends State<FitnessStepTrackerScreen>
             ),
             const SizedBox(height: 12),
             Text(
-              '• Start Tracking: Tap the Start Tracking button to activate sensors.\n'
-              '• Motion Detection: Walking strides and arm swings are detected in real time and saved when you pause or reset.\n'
+              '• Start & Pause: Pause saves your steps locally on your phone without sending them.\n'
+              '• Submit Once: Tap Submit when you finish walking to send your final steps to History. After submitting once, the button is disabled.\n'
               '• Calibrate Sensitivity: Adjust the slider below to match your walking intensity.',
               style: GoogleFonts.inter(
                 color: AppColors.textSecondary,
@@ -427,16 +867,44 @@ class _FitnessStepTrackerScreenState extends State<FitnessStepTrackerScreen>
                                           letterSpacing: -1,
                                         ),
                                       ),
-                                      if (_controller.goal > 0) ...[
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'Target: ${_controller.goal.toInt()} steps',
-                                          style: GoogleFonts.inter(
-                                            fontSize: 13,
-                                            color: const Color(0xFF64748B),
-                                            fontWeight: FontWeight.w500,
+                                      const SizedBox(height: 4),
+                                      InkWell(
+                                        onTap: () => _showEditTargetDialog(context),
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF8FAFC),
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: AppColors.border,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                'Target: ${_controller.goal.toInt()}',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 12,
+                                                  color: const Color(0xFF475569),
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              const Icon(
+                                                Icons.edit_rounded,
+                                                size: 13,
+                                                color: AppColors.primaryBlue,
+                                              ),
+                                            ],
                                           ),
                                         ),
+                                      ),
+                                      if (_controller.goal > 0) ...[
                                         const SizedBox(height: 6),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
@@ -702,18 +1170,30 @@ class _FitnessStepTrackerScreenState extends State<FitnessStepTrackerScreen>
                               width: double.infinity,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFEF2F2),
+                                color: _controller.isAlreadySubmitted &&
+                                        _controller.isEnrolled != false
+                                    ? const Color(0xFFF0FDF4)
+                                    : const Color(0xFFFEF2F2),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: const Color(0xFFFECACA),
+                                  color: _controller.isAlreadySubmitted &&
+                                          _controller.isEnrolled != false
+                                      ? const Color(0xFFBBF7D0)
+                                      : const Color(0xFFFECACA),
                                 ),
                               ),
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(
-                                    Icons.error_outline_rounded,
-                                    color: Color(0xFFDC2626),
+                                  Icon(
+                                    _controller.isAlreadySubmitted &&
+                                            _controller.isEnrolled != false
+                                        ? Icons.check_circle_outline_rounded
+                                        : Icons.error_outline_rounded,
+                                    color: _controller.isAlreadySubmitted &&
+                                            _controller.isEnrolled != false
+                                        ? const Color(0xFF16A34A)
+                                        : const Color(0xFFDC2626),
                                     size: 20,
                                   ),
                                   const SizedBox(width: 10),
@@ -721,16 +1201,21 @@ class _FitnessStepTrackerScreenState extends State<FitnessStepTrackerScreen>
                                     child: Text(
                                       _controller.isEnrolled == false
                                           ? 'Please enroll in this program before submitting steps.'
-                                          : _controller.isMobileDisabled
-                                              ? (_controller.submissionLock?.lockedByWeb ==
-                                                      true
-                                                  ? 'Step tracking was already submitted from web for this program.'
-                                                  : 'Mobile step submission is locked for this program.')
-                                              : _controller.lastSyncError!,
+                                          : _controller.submissionLock?.lockedByWeb ==
+                                                  true
+                                              ? 'Step tracking was already submitted from web for this program.'
+                                              : _controller.isAlreadySubmitted
+                                                  ? 'Steps have already been submitted for this programme. Tracking & submit buttons are disabled.'
+                                                  : _controller.isMobileDisabled
+                                                      ? 'Mobile step submission is locked for this program.'
+                                                      : _controller.lastSyncError!,
                                       style: GoogleFonts.inter(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
-                                        color: const Color(0xFFB91C1C),
+                                        color: _controller.isAlreadySubmitted &&
+                                                _controller.isEnrolled != false
+                                            ? const Color(0xFF166534)
+                                            : const Color(0xFFB91C1C),
                                         height: 1.4,
                                       ),
                                     ),
@@ -750,116 +1235,7 @@ class _FitnessStepTrackerScreenState extends State<FitnessStepTrackerScreen>
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(color: AppColors.border),
                             ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                      elevation: 0,
-                                      backgroundColor: !_controller.isTracking &&
-                                              (_controller.isEnrolled == false ||
-                                                  _controller.isMobileDisabled)
-                                          ? const Color(0xFF94A3B8)
-                                          : _controller.isTracking
-                                              ? const Color(0xFFD97706)
-                                              : AppColors.primaryBlue,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 16,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(30),
-                                      ),
-                                    ),
-                                    onPressed: () async {
-                                      final messenger =
-                                          ScaffoldMessenger.of(context);
-                                      if (!_controller.isTracking &&
-                                          (_controller.isEnrolled == false ||
-                                              _controller.isMobileDisabled)) {
-                                        final String msg = _controller.isEnrolled ==
-                                                false
-                                            ? 'Please enroll in this program before tracking steps.'
-                                            : (_controller.submissionLock?.lockedByWeb ==
-                                                    true
-                                                ? 'Step tracking was already submitted from web for this program.'
-                                                : 'Mobile step submission is locked for this program.');
-                                        messenger.showSnackBar(
-                                          SnackBar(
-                                            content: Text(msg),
-                                            backgroundColor:
-                                                const Color(0xFFDC2626),
-                                            behavior: SnackBarBehavior.floating,
-                                          ),
-                                        );
-                                        return;
-                                      }
-                                      await _controller.toggleTracking();
-                                      if (mounted &&
-                                          _controller.lastSyncError != null &&
-                                          _controller.lastSyncError!.isNotEmpty) {
-                                        messenger.showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              _controller.lastSyncError!,
-                                            ),
-                                            backgroundColor:
-                                                const Color(0xFFDC2626),
-                                            behavior: SnackBarBehavior.floating,
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          _controller.isTracking
-                                              ? Icons.pause_rounded
-                                              : Icons.play_arrow_rounded,
-                                          color: Colors.white,
-                                          size: 22,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          _controller.isTracking
-                                              ? 'Pause Tracking'
-                                              : 'Start Tracking',
-                                          style: GoogleFonts.inter(
-                                            color: Colors.white,
-                                            fontSize: 15.5,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: 0.3,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                if (_controller.isTracking ||
-                                    _controller.steps > 0) ...[
-                                  const SizedBox(width: 12),
-                                  IconButton(
-                                    tooltip: 'Reset & Sync Session',
-                                    style: IconButton.styleFrom(
-                                      backgroundColor: AppColors.errorBg,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(30),
-                                      ),
-                                      padding: const EdgeInsets.all(14),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.refresh_rounded,
-                                      color: Color(0xFFDC2626),
-                                      size: 24,
-                                    ),
-                                    onPressed: () =>
-                                        _showResetConfirmation(context),
-                                  ),
-                                ],
-                              ],
-                            ),
+                            child: _buildTrackingControls(context),
                           ),
                         ),
 
@@ -955,6 +1331,263 @@ class _FitnessStepTrackerScreenState extends State<FitnessStepTrackerScreen>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildTrackingControls(BuildContext context) {
+    final bool isLockedOrNotEnrolled =
+        _controller.isEnrolled == false || _controller.isMobileDisabled;
+
+    if (isLockedOrNotEnrolled) {
+      final String disabledLabel = _controller.isEnrolled == false
+          ? 'Enrollment Required'
+          : _controller.isAlreadySubmitted
+              ? 'Already Submitted'
+              : 'Submission Disabled';
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ElevatedButton.icon(
+            onPressed: null,
+            style: ElevatedButton.styleFrom(
+              elevation: 0,
+              disabledBackgroundColor: const Color(0xFFE2E8F0),
+              disabledForegroundColor: const Color(0xFF64748B),
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(30),
+              ),
+            ),
+            icon: Icon(
+              _controller.isAlreadySubmitted
+                  ? Icons.check_circle_rounded
+                  : Icons.lock_outline_rounded,
+              size: 20,
+            ),
+            label: Text(
+              disabledLabel,
+              style: GoogleFonts.inter(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _controller.isEnrolled == false
+                ? 'Enroll in this programme first to track and submit steps.'
+                : 'Steps can only be submitted once per programme. Further submissions are disabled.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              fontSize: 11.5,
+              color: const Color(0xFF64748B),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      );
+    }
+
+    final bool hasDraft = _controller.steps > 0 || _controller.activeSeconds > 0;
+
+    if (_controller.isTracking || hasDraft) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_controller.isTracking && hasDraft) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.pause_circle_outline_rounded,
+                    size: 16,
+                    color: Color(0xFFD97706),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Paused • ${_controller.steps} steps saved locally (not submitted yet)',
+                      style: GoogleFonts.inter(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF92400E),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    elevation: 0,
+                    backgroundColor: _controller.isTracking
+                        ? const Color(0xFFD97706)
+                        : AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                  ),
+                  onPressed: _controller.isSyncing
+                      ? null
+                      : () async {
+                          if (_controller.isTracking) {
+                            await _controller.pauseTracking();
+                            if (context.mounted) {
+                              _showPausedInfoPopup(context);
+                            }
+                          } else {
+                            await _controller.startTracking();
+                          }
+                        },
+                  icon: Icon(
+                    _controller.isTracking
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
+                    size: 20,
+                  ),
+                  label: Text(
+                    _controller.isTracking ? 'Pause' : 'Resume',
+                    style: GoogleFonts.inter(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    elevation: 0,
+                    backgroundColor: const Color(0xFF16A34A),
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFFBBF7D0),
+                    disabledForegroundColor: const Color(0xFF166534),
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                  ),
+                  onPressed: _controller.isSyncing
+                      ? null
+                      : () {
+                          if (_controller.steps <= 0) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Walk at least 1 step before submitting.',
+                                ),
+                                backgroundColor: Color(0xFFD97706),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                            return;
+                          }
+                          _showSubmitConfirmationPopup(context);
+                        },
+                  icon: _controller.isSyncing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.send_rounded, size: 18),
+                  label: Text(
+                    _controller.isSyncing ? 'Sending...' : 'Submit',
+                    style: GoogleFonts.inter(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Reset Session',
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.errorBg,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  padding: const EdgeInsets.all(13),
+                ),
+                icon: const Icon(
+                  Icons.refresh_rounded,
+                  color: Color(0xFFDC2626),
+                  size: 22,
+                ),
+                onPressed: _controller.isSyncing
+                    ? null
+                    : () => _showResetConfirmation(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Pause saves steps locally without sending. Tap Submit when ready (one-time submission).',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              fontSize: 11.5,
+              color: const Color(0xFF64748B),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            elevation: 0,
+            backgroundColor: AppColors.primaryBlue,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(30),
+            ),
+          ),
+          onPressed: () => _controller.startTracking(),
+          icon: const Icon(Icons.play_arrow_rounded, size: 22),
+          label: Text(
+            'Start Tracking',
+            style: GoogleFonts.inter(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Pause keeps steps locally without sending. Only Submit sends steps (once per programme).',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+            fontSize: 11.5,
+            color: const Color(0xFF64748B),
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 }

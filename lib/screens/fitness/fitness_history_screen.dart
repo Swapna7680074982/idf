@@ -23,6 +23,9 @@ class FitnessHistoryScreen extends StatefulWidget {
 class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
   bool _isLoading = true;
   List<Map<String, dynamic>> _historyItems = [];
+  String? _programTitle;
+  ProgramHistoryLock? _programSummary;
+  double _effectiveTarget = 6000.0;
   final Set<String> _expandedDates = {};
 
   DateTime _selectedDate = DateTime.now();
@@ -68,6 +71,12 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
 
     try {
       List<Map<String, dynamic>> items = [];
+      String? fetchedProgramTitle;
+      ProgramHistoryLock? fetchedSummary;
+      double resolvedGoal = StepTrackerController.instance.goal > 0
+          ? StepTrackerController.instance.goal
+          : 6000.0;
+
       try {
         final int? pid = int.tryParse(widget.programId ?? '');
         final ProgramHistoryResponse response =
@@ -75,16 +84,25 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
           programId: pid,
           limit: 50,
         );
+        fetchedSummary = response.summary ?? response.submissionLock;
+        final rawTitle = (response.program?['title'] ??
+                response.program?['program_name'] ??
+                '')
+            .toString()
+            .trim();
+        if (rawTitle.isNotEmpty) {
+          fetchedProgramTitle = rawTitle;
+        }
         final dynamic rawProgTarget = response.program?['target_step'] ??
-            response.program?['targetStep'];
+            response.program?['targetStep'] ??
+            fetchedSummary?.targetStep;
         final double? progTarget = rawProgTarget is num
             ? rawProgTarget.toDouble()
             : double.tryParse(rawProgTarget?.toString() ?? '');
-        final double defaultGoal = (progTarget != null && progTarget > 0)
-            ? progTarget
-            : (StepTrackerController.instance.goal > 0
-                ? StepTrackerController.instance.goal
-                : 6000.0);
+        final double defaultGoal = StepTrackerController.instance.goal > 0
+            ? StepTrackerController.instance.goal
+            : ((progTarget != null && progTarget > 0) ? progTarget : 6000.0);
+        resolvedGoal = defaultGoal;
 
         items = response.items.map((map) {
           final String rawDate = (map['created_at'] ??
@@ -100,7 +118,7 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
           if (dateStr.isNotEmpty) {
             try {
               final String formattedDate = dateStr.trim().replaceAll(' ', 'T');
-              final DateTime parsed = DateTime.parse(formattedDate);
+              final DateTime parsed = DateTime.parse(formattedDate).toLocal();
               dateStr = _formatYyyyMmDd(parsed);
             } catch (_) {}
           } else {
@@ -108,6 +126,10 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
           }
 
           double parseGoal(dynamic targetVal) {
+            if (StepTrackerController.instance.goal > 0 &&
+                widget.programId != null) {
+              return StepTrackerController.instance.goal;
+            }
             if (targetVal == null) return defaultGoal;
             if (targetVal is num) return targetVal.toDouble();
             return double.tryParse(targetVal.toString()) ?? defaultGoal;
@@ -180,6 +202,36 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
             if (docName.isNotEmpty) 'document_name': docName,
           };
         }).toList();
+
+        // Fallback synthetic log if server returns summary totals without item rows
+        if (items.isEmpty &&
+            fetchedSummary != null &&
+            fetchedSummary.totalWalkedSteps > 0) {
+          final rawSummaryDate = (fetchedSummary.lastSubmittedAt ?? '').trim();
+          String summaryDateStr = _formatYyyyMmDd(DateTime.now());
+          if (rawSummaryDate.isNotEmpty) {
+            try {
+              summaryDateStr = _formatYyyyMmDd(
+                DateTime.parse(rawSummaryDate.replaceAll(' ', 'T')).toLocal(),
+              );
+            } catch (_) {}
+          }
+          items = [
+            {
+              'date': summaryDateStr,
+              'rawDate': rawSummaryDate.isNotEmpty
+                  ? rawSummaryDate
+                  : DateTime.now().toIso8601String(),
+              'steps': fetchedSummary.totalWalkedSteps,
+              'goal': defaultGoal,
+              'distance': fetchedSummary.totalDistance,
+              'calories': fetchedSummary.totalCalories,
+              'activeSeconds': (fetchedSummary.totalActiveTime * 60).round(),
+              'source': ?fetchedSummary.submissionSource,
+              'program_name': ?fetchedProgramTitle,
+            },
+          ];
+        }
       } catch (apiError) {
         debugPrint(
           'Failed to load fitness history from server: $apiError. Falling back to local logs.',
@@ -252,6 +304,9 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
       if (mounted) {
         setState(() {
           _historyItems = dayGroups;
+          _programTitle = fetchedProgramTitle;
+          _programSummary = fetchedSummary;
+          _effectiveTarget = resolvedGoal;
           _isLoading = false;
           if (dayGroups.isNotEmpty && _expandedDates.isEmpty) {
             _expandedDates.add(dayGroups.first['date'].toString());
@@ -272,9 +327,25 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
     return '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
   }
 
+  String _formatCount(int count) {
+    final s = count.toString();
+    if (s.length <= 3) return s;
+    final buf = StringBuffer();
+    int mod = s.length % 3;
+    if (mod == 0) mod = 3;
+    for (int i = 0; i < s.length; i++) {
+      if (i > 0 && i == mod) {
+        buf.write(',');
+        mod += 3;
+      }
+      buf.write(s[i]);
+    }
+    return buf.toString();
+  }
+
   String _formatDate(String dateStr) {
     try {
-      final DateTime parsed = DateTime.parse(dateStr.trim().replaceAll(' ', 'T'));
+      final DateTime parsed = DateTime.parse(dateStr.trim().replaceAll(' ', 'T')).toLocal();
       final monthName = _fullMonths[parsed.month - 1];
       if (dateStr.contains(':')) {
         return '${parsed.day} $monthName ${parsed.year}, ${_formatTimeOnly(parsed)}';
@@ -287,7 +358,7 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
 
   String _formatTime(String dateStr) {
     try {
-      final DateTime parsed = DateTime.parse(dateStr.trim().replaceAll(' ', 'T'));
+      final DateTime parsed = DateTime.parse(dateStr.trim().replaceAll(' ', 'T')).toLocal();
       return _formatTimeOnly(parsed);
     } catch (_) {
       return '';
@@ -337,8 +408,12 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
   }
 
   String _formatDuration(int seconds) {
-    final int minutes = seconds ~/ 60;
+    final int hours = seconds ~/ 3600;
+    final int minutes = (seconds % 3600) ~/ 60;
     final int secs = seconds % 60;
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+    }
     return '${minutes.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
   }
 
@@ -359,6 +434,11 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
             }
           }).toList()
         : _historyItems;
+
+    final bool showOverview = !_isFilterApplied &&
+        !_isLoading &&
+        (_historyItems.isNotEmpty ||
+            (_programSummary != null && _programSummary!.totalWalkedSteps > 0));
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -390,11 +470,199 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
                               parent: BouncingScrollPhysics(),
                             ),
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                            itemCount: filteredItems.length,
+                            itemCount: filteredItems.length + (showOverview ? 1 : 0),
                             itemBuilder: (BuildContext context, int index) {
-                              return _buildDayCard(filteredItems[index]);
+                              if (showOverview && index == 0) {
+                                return _buildOverviewCard(filteredItems);
+                              }
+                              final itemIdx = showOverview ? index - 1 : index;
+                              return _buildDayCard(filteredItems[itemIdx]);
                             },
                           ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOverviewCard(List<Map<String, dynamic>> dayGroups) {
+    int sumSteps = 0;
+    double sumDist = 0.0;
+    int sumCal = 0;
+    int sumSecs = 0;
+    for (final g in dayGroups) {
+      sumSteps += (g['totalSteps'] as num? ?? 0).toInt();
+      sumDist += (g['totalDistance'] as num? ?? 0.0).toDouble();
+      sumCal += (g['totalCalories'] as num? ?? 0).toInt();
+      sumSecs += (g['totalActiveSeconds'] as num? ?? 0).toInt();
+    }
+
+    final int totalSteps = (_programSummary != null && _programSummary!.totalWalkedSteps > sumSteps)
+        ? _programSummary!.totalWalkedSteps
+        : sumSteps;
+    final double totalDist = (_programSummary != null && _programSummary!.totalDistance > sumDist)
+        ? _programSummary!.totalDistance
+        : sumDist;
+    final int totalCal = (_programSummary != null && _programSummary!.totalCalories > sumCal)
+        ? _programSummary!.totalCalories
+        : sumCal;
+    final int totalSecs = (_programSummary != null &&
+            (_programSummary!.totalActiveTime * 60).round() > sumSecs)
+        ? (_programSummary!.totalActiveTime * 60).round()
+        : sumSecs;
+
+    final double goal = _effectiveTarget > 0 ? _effectiveTarget : 6000.0;
+    final double pct = (totalSteps / goal).clamp(0.0, 1.0);
+    final bool goalMet = totalSteps >= goal;
+    final String source = (_programSummary?.submissionSource ?? '').trim().toUpperCase();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.primaryDark, AppColors.primaryBlue],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primaryBlue.withAlpha(45),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  (_programTitle != null && _programTitle!.isNotEmpty)
+                      ? _programTitle!
+                      : 'Step Summary',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withAlpha(35),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  goalMet
+                      ? 'GOAL MET'
+                      : (source.isNotEmpty ? 'SUBMITTED • $source' : 'RECORDED'),
+                  style: GoogleFonts.inter(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                _formatCount(totalSteps),
+                style: GoogleFonts.inter(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '/ ${_formatCount(goal.toInt())} steps',
+                style: GoogleFonts.inter(
+                  color: Colors.white.withAlpha(210),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${(pct * 100).toStringAsFixed(0)}%',
+                style: GoogleFonts.inter(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: pct,
+              minHeight: 7,
+              backgroundColor: Colors.white.withAlpha(45),
+              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              _buildOverviewMetric('DISTANCE', '${totalDist.toStringAsFixed(2)} km'),
+              const SizedBox(width: 8),
+              _buildOverviewMetric('CALORIES', '$totalCal kcal'),
+              const SizedBox(width: 8),
+              _buildOverviewMetric('ACTIVE TIME', _formatDuration(totalSecs)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOverviewMetric(String label, String value) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white.withAlpha(28),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                color: Colors.white.withAlpha(195),
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -673,7 +941,7 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
                           textBaseline: TextBaseline.alphabetic,
                           children: [
                             Text(
-                              '$steps',
+                              _formatCount(steps),
                               style: GoogleFonts.inter(
                                 fontSize: 24,
                                 fontWeight: FontWeight.w800,
@@ -682,7 +950,7 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              '/ ${goal.toInt()}',
+                              '/ ${_formatCount(goal.toInt())}',
                               style: GoogleFonts.inter(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
@@ -726,27 +994,29 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                const Divider(height: 1, color: AppColors.border),
-                const SizedBox(height: 14),
 
-                // Metrics Row
+                // Neat 3-Column Metrics Row
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     _buildMiniMetric(
                       'Distance',
                       '${distance.toStringAsFixed(2)} km',
                       Icons.straighten_rounded,
+                      color: AppColors.primaryBlue,
                     ),
+                    const SizedBox(width: 8),
                     _buildMiniMetric(
                       'Calories',
-                      '$calories kcal',
+                      '${_formatCount(calories)} kcal',
                       Icons.local_fire_department_outlined,
+                      color: const Color(0xFFEA580C),
                     ),
+                    const SizedBox(width: 8),
                     _buildMiniMetric(
                       'Active Time',
                       _formatDuration(activeSeconds),
                       Icons.timer_outlined,
+                      color: const Color(0xFF0D9488),
                     ),
                   ],
                 ),
@@ -871,6 +1141,8 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
                                 final String timeStr = _formatTime(lRawDate);
                                 final String logStatus =
                                     (log['status'] ?? '').toString().trim().toLowerCase();
+                                final String logSource =
+                                    (log['source'] ?? '').toString().trim().toLowerCase();
                                 final bool isOfflineLog = logStatus == 'offline';
                                 final String programName =
                                     (log['program_name'] ?? '').toString().trim();
@@ -897,7 +1169,7 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
                                         children: [
                                           Container(
                                             width: 4,
-                                            height: 26,
+                                            height: 28,
                                             decoration: BoxDecoration(
                                               color: AppColors.primaryBlue,
                                               borderRadius:
@@ -923,10 +1195,10 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
                                                       WrapCrossAlignment.center,
                                                   children: [
                                                     Text(
-                                                      '$lSteps steps',
+                                                      '${_formatCount(lSteps)} steps',
                                                       style: GoogleFonts.inter(
                                                         fontWeight: FontWeight.w700,
-                                                        fontSize: 13,
+                                                        fontSize: 13.5,
                                                         color: AppColors.textPrimary,
                                                       ),
                                                     ),
@@ -961,6 +1233,33 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
                                                                     0xFFB45309)
                                                                 : const Color(
                                                                     0xFF15803D),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    if (logSource.isNotEmpty)
+                                                      Container(
+                                                        padding: const EdgeInsets
+                                                            .symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 1.5,
+                                                        ),
+                                                        decoration: BoxDecoration(
+                                                          color: const Color(
+                                                              0xFFE2E8F0),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(6),
+                                                        ),
+                                                        child: Text(
+                                                          logSource == 'web'
+                                                              ? 'Web'
+                                                              : 'Mobile',
+                                                          style: GoogleFonts.inter(
+                                                            fontSize: 9.5,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: const Color(
+                                                                0xFF475569),
                                                           ),
                                                         ),
                                                       ),
@@ -1155,26 +1454,47 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
     }
   }
 
-  Widget _buildMiniMetric(String label, String value, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: const Color(0xFF64748B)),
-        const SizedBox(width: 5),
-        Column(
+  Widget _buildMiniMetric(
+    String label,
+    String value,
+    IconData icon, {
+    Color color = const Color(0xFF64748B),
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: BoxDecoration(
+          color: AppColors.cardBackground,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label.toUpperCase(),
-              style: GoogleFonts.inter(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF64748B),
-                letterSpacing: 0.5,
-              ),
+            Row(
+              children: [
+                Icon(icon, size: 13, color: color),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF64748B),
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             Text(
               value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: GoogleFonts.inter(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -1183,7 +1503,7 @@ class _FitnessHistoryScreenState extends State<FitnessHistoryScreen> {
             ),
           ],
         ),
-      ],
+      ),
     );
   }
 }

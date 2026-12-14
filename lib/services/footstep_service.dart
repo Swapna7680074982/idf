@@ -571,10 +571,14 @@ class FootstepService {
   }
 
   /// Legacy target endpoint compatibility: POST /api/v1/footstep/target
-  static Future<FootstepTargetResult> saveFootstepTarget(int targetSteps) async {
+  static Future<FootstepTargetResult> saveFootstepTarget(
+    int targetSteps, {
+    int? programId,
+  }) async {
     final userId = TokenStorage.currentUser?.id;
     final body = <String, dynamic>{
       if (userId != null && userId > 0) 'id': userId,
+      if (programId != null && programId > 0) 'program_id': programId,
       'target': targetSteps.toString(),
     };
 

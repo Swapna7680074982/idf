@@ -17,6 +17,9 @@ class StepTrackerController extends ChangeNotifier {
   static final StepTrackerController instance = StepTrackerController._internal();
 
   static const String _prefGoalKey = 'idf_footstep_goal';
+  static const String _prefProgramGoalPrefix = 'idf_footstep_program_goal_';
+  static const String _prefProgramDraftPrefix = 'idf_footstep_draft_';
+  static const String _prefSubmittedProgramsKey = 'idf_footstep_submitted_programs';
   static const String _prefTargetIdKey = 'idf_footstep_target_id';
   static const String _prefSensitivityKey = 'idf_footstep_sensitivity';
   static const String _prefHistoryLogsKey = 'idf_fitness_history_logs';
@@ -38,7 +41,10 @@ class StepTrackerController extends ChangeNotifier {
   int? _activeProgramId;
   ProgramHistoryLock? _submissionLock;
   bool? _isEnrolled;
+  bool _isOrganizer = false;
   String? _lastSyncError;
+  final Set<int> _submittedProgramIds = {};
+  final Map<int, double> _customProgramGoals = {};
 
   bool _isTracking = false;
   bool _isSensorAvailable = true;
@@ -71,10 +77,21 @@ class StepTrackerController extends ChangeNotifier {
   bool? get isEnrolled => _isEnrolled;
   String? get lastSyncError => _lastSyncError;
 
+  bool get isAlreadySubmitted =>
+      _submissionLock?.hasMobileSubmission == true ||
+      _submissionLock?.lockedByMobile == true ||
+      (_submissionLock?.sessionsCount ?? 0) > 0 ||
+      (_activeProgramId != null &&
+          _activeProgramId! > 0 &&
+          _submittedProgramIds.contains(_activeProgramId!));
+
   bool get isMobileDisabled =>
       _submissionLock?.isMobileDisabled == true ||
       _submissionLock?.canSubmitMobile == false ||
-      _submissionLock?.lockedByWeb == true;
+      _submissionLock?.lockedByWeb == true ||
+      isAlreadySubmitted;
+
+  bool get hasPausedSession => !_isTracking && (_steps > 0 || _activeSeconds > 0);
 
   bool get isTracking => _isTracking;
   bool get isSensorAvailable => _isSensorAvailable;
@@ -124,10 +141,41 @@ class StepTrackerController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final suffix = _userScopeSuffix();
-      final savedGoal = prefs.getDouble('$_prefGoalKey$suffix');
-      if (savedGoal != null && savedGoal >= 0) {
-        _goal = savedGoal;
+
+      final submittedRaw = prefs.getString('$_prefSubmittedProgramsKey$suffix');
+      if (submittedRaw != null && submittedRaw.isNotEmpty) {
+        final decoded = jsonDecode(submittedRaw);
+        if (decoded is List) {
+          _submittedProgramIds
+            ..clear()
+            ..addAll(decoded.map((e) => _toInt(e)).where((id) => id > 0));
+        }
       }
+
+      if (_activeProgramId != null && _activeProgramId! > 0) {
+        final pid = _activeProgramId!;
+        final savedProgGoal = prefs.getDouble('$_prefProgramGoalPrefix$pid$suffix');
+        if (savedProgGoal != null && savedProgGoal > 0) {
+          _customProgramGoals[pid] = savedProgGoal;
+          _goal = savedProgGoal;
+        }
+        if (!_isTracking && _steps == 0 && _activeSeconds == 0 && !isMobileDisabled) {
+          final draftRaw = prefs.getString('$_prefProgramDraftPrefix$pid$suffix');
+          if (draftRaw != null && draftRaw.isNotEmpty) {
+            final draftMap = jsonDecode(draftRaw);
+            if (draftMap is Map) {
+              _steps = _toInt(draftMap['steps']);
+              _activeSeconds = _toInt(draftMap['activeSeconds']);
+            }
+          }
+        }
+      } else {
+        final savedGoal = prefs.getDouble('$_prefGoalKey$suffix');
+        if (savedGoal != null && savedGoal >= 0) {
+          _goal = savedGoal;
+        }
+      }
+
       final savedTargetId = prefs.getInt('$_prefTargetIdKey$suffix');
       if (savedTargetId != null) {
         _targetId = savedTargetId;
@@ -140,14 +188,54 @@ class StepTrackerController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _persistGoalAndTarget() async {
+  Future<void> _persistGoalAndTarget({bool isCustomOverride = false}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final suffix = _userScopeSuffix();
       await prefs.setDouble('$_prefGoalKey$suffix', _goal);
+      if (isCustomOverride && _activeProgramId != null && _activeProgramId! > 0) {
+        _customProgramGoals[_activeProgramId!] = _goal;
+        await prefs.setDouble(
+          '$_prefProgramGoalPrefix${_activeProgramId!}$suffix',
+          _goal,
+        );
+      }
       if (_targetId != null) {
         await prefs.setInt('$_prefTargetIdKey$suffix', _targetId!);
       }
+    } catch (_) {}
+  }
+
+  Future<void> _persistDraft({int? programId, int? stepsVal, int? activeSecsVal}) async {
+    final pid = programId ?? _activeProgramId;
+    if (pid == null || pid <= 0) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final suffix = _userScopeSuffix();
+      final s = stepsVal ?? _steps;
+      final a = activeSecsVal ?? _activeSeconds;
+      if (s <= 0 && a <= 0) {
+        await prefs.remove('$_prefProgramDraftPrefix$pid$suffix');
+      } else {
+        await prefs.setString(
+          '$_prefProgramDraftPrefix$pid$suffix',
+          jsonEncode({'steps': s, 'activeSeconds': a}),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _markProgramSubmitted(int? programId) async {
+    if (programId == null || programId <= 0) return;
+    _submittedProgramIds.add(programId);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final suffix = _userScopeSuffix();
+      await prefs.setString(
+        '$_prefSubmittedProgramsKey$suffix',
+        jsonEncode(_submittedProgramIds.toList()),
+      );
+      await prefs.remove('$_prefProgramDraftPrefix$programId$suffix');
     } catch (_) {}
   }
 
@@ -155,28 +243,62 @@ class StepTrackerController extends ChangeNotifier {
   void setProgramContext({
     int? programId,
     double? targetSteps,
+    bool? isOrganizer,
   }) {
     if (programId != null && _activeProgramId != programId) {
+      if (_isTracking) {
+        _isTracking = false;
+        _activeTimer?.cancel();
+        _sensorTimeoutTimer?.cancel();
+        _accelSubscription?.cancel();
+        _accelSubscription = null;
+      }
+      if (_activeProgramId != null && _activeProgramId! > 0) {
+        _persistDraft(
+          programId: _activeProgramId,
+          stepsVal: _steps,
+          activeSecsVal: _activeSeconds,
+        );
+      }
       _activeProgramId = programId;
       _submissionLock = null;
       _isEnrolled = null;
+      _isOrganizer = isOrganizer ?? false;
       _lastSyncError = null;
       _serverTodaySteps = 0;
       _serverTodayDistance = 0.0;
       _serverTodayCalories = 0;
       _serverTodayActiveSeconds = 0;
-    } else if (programId != null) {
-      _activeProgramId = programId;
+      _steps = 0;
+      _activeSeconds = 0;
+      _recentMagnitudes
+        ..clear()
+        ..addAll(List<double>.filled(_maxWavePoints, 0.0));
+    } else {
+      if (programId != null) {
+        _activeProgramId = programId;
+      }
+      if (isOrganizer != null) {
+        _isOrganizer = isOrganizer;
+      }
     }
-    if (targetSteps != null && targetSteps > 0) {
+    final customGoal = _activeProgramId != null
+        ? _customProgramGoals[_activeProgramId!]
+        : null;
+    if (customGoal != null && customGoal > 0) {
+      _goal = customGoal;
+    } else if (targetSteps != null && targetSteps > 0) {
       _goal = targetSteps;
     }
+    _loadLocalPrefs();
     notifyListeners();
   }
 
   /// Sets the goal explicitly from the program's target_step
   void setProgramGoal(double programGoal) {
-    if (programGoal > 0) {
+    if (programGoal > 0 &&
+        (_activeProgramId == null ||
+            !_customProgramGoals.containsKey(_activeProgramId!))) {
       _goal = programGoal;
       notifyListeners();
     }
@@ -185,6 +307,8 @@ class StepTrackerController extends ChangeNotifier {
   /// Fetches target programs (GET /api/programs/foot/target) or fallback target
   Future<void> fetchLatestTargetFromServer() async {
     await _loadLocalPrefs();
+    final hasCustomGoal = _activeProgramId != null &&
+        _customProgramGoals.containsKey(_activeProgramId!);
     try {
       if (_activeProgramId != null && _activeProgramId! > 0) {
         final targets = await FootstepService.getFootTargetPrograms();
@@ -193,10 +317,14 @@ class StepTrackerController extends ChangeNotifier {
         );
         if (match.isNotEmpty) {
           final item = match.first;
-          if (item.targetStep != null && item.targetStep! > 0) {
+          if (!hasCustomGoal &&
+              item.targetStep != null &&
+              item.targetStep! > 0) {
             _goal = item.targetStep!.toDouble();
           }
-          _isEnrolled = item.isRegistered;
+          if (!_isOrganizer || item.isRegistered) {
+            _isEnrolled = item.isRegistered;
+          }
           _submissionLock = ProgramHistoryLock(
             totalWalkedSteps: item.totalWalkedSteps,
             submissionSource: item.submissionSource,
@@ -209,13 +337,16 @@ class StepTrackerController extends ChangeNotifier {
             targetStep: item.targetStep,
             isRegistered: item.isRegistered,
           );
+          if (item.hasMobileSubmission) {
+            await _markProgramSubmitted(_activeProgramId);
+          }
           notifyListeners();
           return;
         }
       }
 
       final result = await FootstepService.getLatestFootstepTarget();
-      if (result.target != null && result.target! >= 0) {
+      if (!hasCustomGoal && result.target != null && result.target! >= 0) {
         _goal = result.target!;
       }
       if (result.targetId != null) {
@@ -230,8 +361,11 @@ class StepTrackerController extends ChangeNotifier {
 
   /// Fetches step tracking history and lock flags from GET /api/programs/:id/history (or /api/programs/history)
   Future<void> syncTodayStepsFromServer({int? programId}) async {
+    await _loadLocalPrefs();
     final effectiveProgramId = programId ?? _activeProgramId;
     final todayStr = _formatYyyyMmDd(DateTime.now());
+    final hasCustomGoal = effectiveProgramId != null &&
+        _customProgramGoals.containsKey(effectiveProgramId);
 
     try {
       final res = await FootstepService.getProgramHistory(
@@ -241,23 +375,48 @@ class StepTrackerController extends ChangeNotifier {
       final lock = res.submissionLock ?? res.summary;
       if (lock != null) {
         _submissionLock = lock;
-        if (lock.isRegistered != null) {
+        if (lock.isRegistered != null && (!_isOrganizer || lock.isRegistered == true)) {
           _isEnrolled = lock.isRegistered;
         }
-        if (lock.targetStep != null && lock.targetStep! > 0 && _goal <= 0) {
+        if (!hasCustomGoal &&
+            lock.targetStep != null &&
+            lock.targetStep! > 0 &&
+            _goal <= 0) {
           _goal = lock.targetStep!.toDouble();
+        }
+        if (effectiveProgramId != null &&
+            effectiveProgramId > 0 &&
+            (lock.hasMobileSubmission ||
+                lock.lockedByMobile ||
+                lock.sessionsCount > 0 ||
+                lock.totalWalkedSteps > 0)) {
+          await _markProgramSubmitted(effectiveProgramId);
         }
       }
 
       if (res.program != null) {
         if (res.program!['is_registered'] != null && _isEnrolled == null) {
-          _isEnrolled = res.program!['is_registered'] == true ||
+          final enrolled = res.program!['is_registered'] == true ||
               res.program!['is_registered'] == 1;
+          if (!_isOrganizer || enrolled) {
+            _isEnrolled = enrolled;
+          }
         }
         final progTarget = _toInt(res.program!['target_step']);
-        if (progTarget > 0) {
+        if (!hasCustomGoal && progTarget > 0) {
           _goal = progTarget.toDouble();
         }
+      }
+
+      if (effectiveProgramId != null &&
+          effectiveProgramId > 0 &&
+          res.items.isNotEmpty) {
+        await _markProgramSubmitted(effectiveProgramId);
+      }
+
+      if (isMobileDisabled) {
+        _steps = 0;
+        _activeSeconds = 0;
       }
 
       if (effectiveProgramId != null &&
@@ -275,6 +434,15 @@ class StepTrackerController extends ChangeNotifier {
       _applyItemsSummary(res.items, todayStr: todayStr, programId: effectiveProgramId);
     } catch (_) {
       final localItems = await getLocalHistoryLogs(programId: effectiveProgramId);
+      if (effectiveProgramId != null &&
+          effectiveProgramId > 0 &&
+          localItems.isNotEmpty) {
+        await _markProgramSubmitted(effectiveProgramId);
+        if (isMobileDisabled) {
+          _steps = 0;
+          _activeSeconds = 0;
+        }
+      }
       _applyItemsSummary(localItems, todayStr: todayStr, programId: effectiveProgramId);
     }
   }
@@ -334,24 +502,30 @@ class StepTrackerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Updates the daily goal locally and posts to POST /api/v1/footstep/target
+  /// Updates the step goal locally (per program) and posts to POST /api/v1/footstep/target
   Future<void> updateGoal(double newGoal) async {
-    _goal = newGoal < 0 ? 0 : newGoal;
+    final sanitized = newGoal < 1 ? 1.0 : newGoal;
+    _goal = sanitized;
+    if (_activeProgramId != null && _activeProgramId! > 0) {
+      _customProgramGoals[_activeProgramId!] = _goal;
+    }
     notifyListeners();
 
+    await _persistGoalAndTarget(isCustomOverride: true);
+
     try {
-      final saved = await FootstepService.saveFootstepTarget(_goal.toInt());
+      final saved = await FootstepService.saveFootstepTarget(
+        _goal.toInt(),
+        programId: _activeProgramId,
+      );
       if (saved.targetId != null) {
         _targetId = saved.targetId;
-      }
-      if (saved.target != null && saved.target! >= 0) {
-        _goal = saved.target!;
+        await _persistGoalAndTarget(isCustomOverride: true);
       }
     } catch (e) {
       debugPrint('updateGoal error: $e');
     }
 
-    await _persistGoalAndTarget();
     notifyListeners();
   }
 
@@ -367,10 +541,15 @@ class StepTrackerController extends ChangeNotifier {
 
   Future<void> toggleTracking() async {
     if (_isTracking) {
-      await _pauseTracking();
+      await pauseTracking();
     } else {
-      await _startTracking();
+      await startTracking();
     }
+  }
+
+  Future<void> startTracking() async {
+    if (isMobileDisabled || _isEnrolled == false) return;
+    await _startTracking();
   }
 
   Future<void> _startTracking() async {
@@ -434,7 +613,23 @@ class StepTrackerController extends ChangeNotifier {
     }
   }
 
-  Future<void> _pauseTracking() async {
+  /// Pauses step tracking locally WITHOUT sending steps to the server.
+  Future<void> pauseTracking() async {
+    _isTracking = false;
+    _activeTimer?.cancel();
+    _sensorTimeoutTimer?.cancel();
+    await _accelSubscription?.cancel();
+    _accelSubscription = null;
+    await _persistDraft();
+    notifyListeners();
+  }
+
+  /// Explicitly submits tracked session steps to the server and locks further submissions.
+  Future<bool> submitSessionSteps() async {
+    if (_isSyncing || isMobileDisabled || _isEnrolled == false) {
+      return false;
+    }
+
     _isTracking = false;
     _activeTimer?.cancel();
     _sensorTimeoutTimer?.cancel();
@@ -442,12 +637,15 @@ class StepTrackerController extends ChangeNotifier {
     _accelSubscription = null;
     notifyListeners();
 
-    if (_steps > 0) {
-      await _syncStepsToServer();
+    if (_steps <= 0) {
+      return false;
     }
+
+    await _syncStepsToServer();
+    return _lastSyncError == null;
   }
 
-  /// Syncs session steps to server and resets current session counters
+  /// Clears current unsubmitted local session counters without sending to the server.
   Future<void> resetTracking() async {
     _isTracking = false;
     _activeTimer?.cancel();
@@ -455,15 +653,13 @@ class StepTrackerController extends ChangeNotifier {
     await _accelSubscription?.cancel();
     _accelSubscription = null;
 
-    if (_steps > 0 || _activeSeconds > 0) {
-      await _syncStepsToServer();
-    }
-
     _steps = 0;
     _activeSeconds = 0;
+    _lastSyncError = null;
     _recentMagnitudes
       ..clear()
       ..addAll(List<double>.filled(_maxWavePoints, 0.0));
+    await _persistDraft(stepsVal: 0, activeSecsVal: 0);
     notifyListeners();
   }
 
@@ -472,6 +668,38 @@ class StepTrackerController extends ChangeNotifier {
     _steps++;
     _pushWaveMagnitude((_sensitivity + 1.4).clamp(2.0, 9.5));
     notifyListeners();
+  }
+
+  ProgramHistoryLock _buildLockedMobileState(
+    ProgramHistoryLock? base, {
+    required int totalSteps,
+    required double totalDistance,
+    required int totalCalories,
+    required double totalActiveTime,
+  }) {
+    return ProgramHistoryLock(
+      sessionsCount: (base?.sessionsCount ?? 0) > 0 ? base!.sessionsCount : 1,
+      totalWalkedSteps:
+          (base?.totalWalkedSteps ?? 0) > 0 ? base!.totalWalkedSteps : totalSteps,
+      totalDistance:
+          (base?.totalDistance ?? 0.0) > 0 ? base!.totalDistance : totalDistance,
+      totalCalories:
+          (base?.totalCalories ?? 0) > 0 ? base!.totalCalories : totalCalories,
+      totalActiveTime:
+          (base?.totalActiveTime ?? 0.0) > 0 ? base!.totalActiveTime : totalActiveTime,
+      lastSubmittedAt: base?.lastSubmittedAt ?? DateTime.now().toIso8601String(),
+      submissionSource: base?.submissionSource ?? 'mobile',
+      hasMobileSubmission: true,
+      hasWebSubmission: base?.hasWebSubmission ?? false,
+      lockedByMobile: true,
+      lockedByWeb: base?.lockedByWeb ?? false,
+      canSubmitMobile: false,
+      canSubmitWeb: base?.canSubmitWeb ?? true,
+      isMobileDisabled: true,
+      isWebDisabled: base?.isWebDisabled ?? false,
+      targetStep: base?.targetStep ?? _goal.toInt(),
+      isRegistered: base?.isRegistered ?? _isEnrolled,
+    );
   }
 
   Future<void> _syncStepsToServer() async {
@@ -498,7 +726,6 @@ class StepTrackerController extends ChangeNotifier {
       );
 
       if (result.submissionLock != null) {
-        _submissionLock = result.submissionLock;
         _serverTodaySteps = result.submissionLock!.totalWalkedSteps;
         _serverTodayDistance = result.submissionLock!.totalDistance;
         _serverTodayCalories = result.submissionLock!.totalCalories;
@@ -510,6 +737,14 @@ class StepTrackerController extends ChangeNotifier {
         _serverTodayCalories += caloriesToSync;
         _serverTodayActiveSeconds += activeSecsToSync;
       }
+
+      _submissionLock = _buildLockedMobileState(
+        result.submissionLock,
+        totalSteps: _serverTodaySteps,
+        totalDistance: _serverTodayDistance,
+        totalCalories: _serverTodayCalories,
+        totalActiveTime: _serverTodayActiveSeconds / 60.0,
+      );
 
       await _saveLocalHistoryLog(
         programId: _activeProgramId,
@@ -524,6 +759,7 @@ class StepTrackerController extends ChangeNotifier {
 
       _steps = 0;
       _activeSeconds = 0;
+      await _markProgramSubmitted(_activeProgramId);
     } on ApiException catch (e) {
       debugPrint('Failed to sync footsteps to server: ${e.code} ${e.displayMessage}');
       _lastSyncError = e.displayMessage;
@@ -558,6 +794,14 @@ class StepTrackerController extends ChangeNotifier {
     int? fileId,
     String? documentUrl,
   }) async {
+    if (isMobileDisabled) {
+      throw const ApiException(
+        code: 'SUBMISSION_LOCKED',
+        message: 'Steps have already been submitted for this programme.',
+        statusCode: 400,
+      );
+    }
+
     _isSyncing = true;
     _lastSyncError = null;
     notifyListeners();
@@ -581,7 +825,6 @@ class StepTrackerController extends ChangeNotifier {
       );
 
       if (result.submissionLock != null) {
-        _submissionLock = result.submissionLock;
         _serverTodaySteps = result.submissionLock!.totalWalkedSteps;
         _serverTodayDistance = result.submissionLock!.totalDistance;
         _serverTodayCalories = result.submissionLock!.totalCalories;
@@ -594,6 +837,14 @@ class StepTrackerController extends ChangeNotifier {
         _serverTodayActiveSeconds += activeSecs;
       }
 
+      _submissionLock = _buildLockedMobileState(
+        result.submissionLock,
+        totalSteps: _serverTodaySteps,
+        totalDistance: _serverTodayDistance,
+        totalCalories: _serverTodayCalories,
+        totalActiveTime: _serverTodayActiveSeconds / 60.0,
+      );
+
       await _saveLocalHistoryLog(
         programId: effectiveProgramId,
         steps: walkedSteps,
@@ -605,6 +856,8 @@ class StepTrackerController extends ChangeNotifier {
         source: 'mobile',
         documentUrl: result.history?['document_url']?.toString() ?? documentUrl,
       );
+
+      await _markProgramSubmitted(effectiveProgramId);
     } on ApiException catch (e) {
       if (e.code == 'NOT_ENROLLED') {
         _isEnrolled = false;

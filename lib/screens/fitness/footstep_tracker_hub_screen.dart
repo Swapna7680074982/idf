@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme.dart';
 import '../../providers/step_tracker_controller.dart';
+import '../../widgets/edit_step_target_dialog.dart';
 import 'fitness_history_screen.dart';
 import 'fitness_step_tracker_screen.dart';
 import 'manual_step_entry_screen.dart';
@@ -11,6 +12,7 @@ class FootstepTrackerHubScreen extends StatefulWidget {
   final String? programTitle;
   final String? programId;
   final bool isRegistered;
+  final bool isOrganizer;
 
   const FootstepTrackerHubScreen({
     super.key,
@@ -18,6 +20,7 @@ class FootstepTrackerHubScreen extends StatefulWidget {
     this.programTitle,
     this.programId,
     this.isRegistered = false,
+    this.isOrganizer = false,
   });
 
   @override
@@ -32,13 +35,16 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.isRegistered && (widget.programId?.trim().isNotEmpty ?? false)) {
+      if (mounted &&
+          (widget.isRegistered || widget.isOrganizer) &&
+          (widget.programId?.trim().isNotEmpty ?? false)) {
         final int? pid = int.tryParse(widget.programId ?? '');
         _controller.setProgramContext(
           programId: pid,
           targetSteps: widget.targetSteps != null && widget.targetSteps! > 0
               ? widget.targetSteps!.toDouble()
               : null,
+          isOrganizer: widget.isOrganizer,
         );
         _controller.fetchLatestTargetFromServer();
         _controller.syncTodayStepsFromServer(programId: pid);
@@ -48,7 +54,8 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.isRegistered || (widget.programId?.trim().isEmpty ?? true)) {
+    if ((!widget.isRegistered && !widget.isOrganizer) ||
+        (widget.programId?.trim().isEmpty ?? true)) {
       return Scaffold(
         backgroundColor: AppColors.cardBackground,
         appBar: AppBar(
@@ -216,18 +223,30 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
                           padding: const EdgeInsets.all(14),
                           margin: const EdgeInsets.only(bottom: 16),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF2F2),
+                            color: _controller.isAlreadySubmitted &&
+                                    _controller.isEnrolled != false
+                                ? const Color(0xFFF0FDF4)
+                                : const Color(0xFFFEF2F2),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: const Color(0xFFFECACA),
+                              color: _controller.isAlreadySubmitted &&
+                                      _controller.isEnrolled != false
+                                  ? const Color(0xFFBBF7D0)
+                                  : const Color(0xFFFECACA),
                             ),
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.lock_outline_rounded,
-                                color: Color(0xFFDC2626),
+                              Icon(
+                                _controller.isAlreadySubmitted &&
+                                        _controller.isEnrolled != false
+                                    ? Icons.check_circle_outline_rounded
+                                    : Icons.lock_outline_rounded,
+                                color: _controller.isAlreadySubmitted &&
+                                        _controller.isEnrolled != false
+                                    ? const Color(0xFF16A34A)
+                                    : const Color(0xFFDC2626),
                                 size: 20,
                               ),
                               const SizedBox(width: 10),
@@ -235,14 +254,19 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
                                 child: Text(
                                   _controller.isEnrolled == false
                                       ? 'You are not enrolled in this program yet. Enroll first to submit steps.'
-                                      : (_controller.submissionLock?.lockedByWeb ==
+                                      : _controller.submissionLock?.lockedByWeb ==
                                               true
                                           ? 'Step tracking for this program was already submitted via web. Mobile submission is disabled.'
-                                          : 'Mobile step submission is disabled for this program.'),
+                                          : _controller.isAlreadySubmitted
+                                              ? 'Steps have already been submitted for this programme. Submission buttons are disabled.'
+                                              : 'Mobile step submission is disabled for this program.',
                                   style: GoogleFonts.inter(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
-                                    color: const Color(0xFFB91C1C),
+                                    color: _controller.isAlreadySubmitted &&
+                                            _controller.isEnrolled != false
+                                        ? const Color(0xFF166534)
+                                        : const Color(0xFFB91C1C),
                                     height: 1.4,
                                   ),
                                 ),
@@ -251,6 +275,85 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
                           ),
                         ),
                       ],
+
+                      // Step Target Summary Card with Edit Option
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: AppColors.infoCardBg,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.flag_rounded,
+                                color: AppColors.primaryBlue,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Step Target',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${_controller.goal.toInt()} steps',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => _showEditTargetDialog(context),
+                              icon: const Icon(Icons.edit_rounded, size: 15),
+                              label: Text(
+                                'Edit Target',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.primaryBlue,
+                                backgroundColor: AppColors.infoCardBg,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
 
                       Text(
                         'Choose Tracking Mode',
@@ -275,12 +378,20 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
                         icon: Icons.sensors_rounded,
                         iconBg: AppColors.infoCardBg,
                         iconColor: AppColors.primaryBlue,
-                        badgeLabel: 'AUTOMATIC',
-                        badgeBg: AppColors.infoCardBg,
-                        badgeColor: AppColors.primaryBlue,
+                        badgeLabel: _controller.isMobileDisabled
+                            ? 'SUBMITTED'
+                            : 'AUTOMATIC',
+                        badgeBg: _controller.isMobileDisabled
+                            ? const Color(0xFFE2E8F0)
+                            : AppColors.infoCardBg,
+                        badgeColor: _controller.isMobileDisabled
+                            ? const Color(0xFF64748B)
+                            : AppColors.primaryBlue,
                         title: 'Automatic Step Calculation',
                         subtitle:
                             'Use your phone\'s motion sensor to automatically count walked steps, distance, calories & active time.',
+                        isDisabled: _controller.isMobileDisabled ||
+                            _controller.isEnrolled == false,
                         onTap: () {
                           if (!_canStartMobileSubmission()) return;
                           Navigator.of(context)
@@ -305,12 +416,20 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
                         icon: Icons.edit_note_rounded,
                         iconBg: const Color(0xFFECFDF5),
                         iconColor: const Color(0xFF0D9488),
-                        badgeLabel: 'MANUAL',
-                        badgeBg: const Color(0xFFDCFCE7),
-                        badgeColor: const Color(0xFF15803D),
+                        badgeLabel: _controller.isMobileDisabled
+                            ? 'SUBMITTED'
+                            : 'MANUAL',
+                        badgeBg: _controller.isMobileDisabled
+                            ? const Color(0xFFE2E8F0)
+                            : const Color(0xFFDCFCE7),
+                        badgeColor: _controller.isMobileDisabled
+                            ? const Color(0xFF64748B)
+                            : const Color(0xFF15803D),
                         title: 'Manual Step Entry',
                         subtitle:
                             'Enter total steps walked manually to auto-calculate metrics and upload proof document.',
+                        isDisabled: _controller.isMobileDisabled ||
+                            _controller.isEnrolled == false,
                         onTap: () {
                           if (!_canStartMobileSubmission()) return;
                           Navigator.of(context)
@@ -366,6 +485,10 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
     );
   }
 
+  void _showEditTargetDialog(BuildContext context) {
+    showEditStepTargetDialog(context, _controller);
+  }
+
   bool _canStartMobileSubmission() {
     if (_controller.isEnrolled == false) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -383,7 +506,7 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
           content: Text(
             _controller.submissionLock?.lockedByWeb == true
                 ? 'Step tracking was already submitted from web for this program.'
-                : 'Mobile step submission is locked for this program.',
+                : 'Steps have already been submitted for this programme. Submission is disabled.',
           ),
           backgroundColor: const Color(0xFFDC2626),
           behavior: SnackBarBehavior.floating,
@@ -404,101 +527,111 @@ class _FootstepTrackerHubScreenState extends State<FootstepTrackerHubScreen> {
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    bool isDisabled = false,
   }) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border, width: 1.1),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(5),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
+    return Opacity(
+      opacity: isDisabled ? 0.62 : 1.0,
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: iconBg,
-                    borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border, width: 1.1),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withAlpha(5),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: isDisabled ? const Color(0xFFF1F5F9) : iconBg,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      icon,
+                      color: isDisabled ? const Color(0xFF94A3B8) : iconColor,
+                      size: 25,
+                    ),
                   ),
-                  child: Icon(icon, color: iconColor, size: 25),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              title,
-                              style: GoogleFonts.inter(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                style: GoogleFonts.inter(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
                             ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: badgeBg,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              badgeLabel,
-                              style: GoogleFonts.inter(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                color: badgeColor,
-                                letterSpacing: 0.4,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: badgeBg,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                badgeLabel,
+                                style: GoogleFonts.inter(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: badgeColor,
+                                  letterSpacing: 0.4,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        subtitle,
-                        style: GoogleFonts.inter(
-                          fontSize: 12,
-                          color: const Color(0xFF64748B),
-                          height: 1.4,
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 5),
+                        Text(
+                          subtitle,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            color: const Color(0xFF64748B),
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                const Padding(
-                  padding: EdgeInsets.only(top: 14),
-                  child: Icon(
-                    Icons.chevron_right_rounded,
-                    color: Color(0xFF94A3B8),
-                    size: 22,
+                  const SizedBox(width: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Icon(
+                      isDisabled
+                          ? Icons.lock_outline_rounded
+                          : Icons.chevron_right_rounded,
+                      color: const Color(0xFF94A3B8),
+                      size: isDisabled ? 18 : 22,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

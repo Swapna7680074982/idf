@@ -10,6 +10,7 @@ import '../../services/api_client.dart';
 import '../../services/api_config.dart';
 import '../../services/footstep_service.dart';
 import '../../widgets/custom_button.dart';
+import '../../widgets/edit_step_target_dialog.dart';
 import 'fitness_history_screen.dart';
 
 class ManualStepEntryScreen extends StatefulWidget {
@@ -51,12 +52,18 @@ class _ManualStepEntryScreenState extends State<ManualStepEntryScreen> {
   @override
   void initState() {
     super.initState();
-    _controller.setProgramContext(
-      programId: int.tryParse(widget.programId ?? ''),
-      targetSteps: widget.targetSteps != null && widget.targetSteps! > 0
-          ? widget.targetSteps!.toDouble()
-          : null,
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final pid = int.tryParse(widget.programId ?? '');
+      _controller.setProgramContext(
+        programId: pid,
+        targetSteps: widget.targetSteps != null && widget.targetSteps! > 0
+            ? widget.targetSteps!.toDouble()
+            : null,
+      );
+      _controller.fetchLatestTargetFromServer();
+      _controller.syncTodayStepsFromServer(programId: pid);
+    });
   }
 
   @override
@@ -294,7 +301,8 @@ class _ManualStepEntryScreenState extends State<ManualStepEntryScreen> {
     );
   }
 
-  Future<void> _submitManualEntry() async {
+  Future<void> _confirmAndSubmitManualEntry() async {
+    if (_controller.isMobileDisabled || _controller.isEnrolled == false) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     if (_isUploadingDoc) {
@@ -324,6 +332,136 @@ class _ManualStepEntryScreenState extends State<ManualStepEntryScreen> {
       );
       return;
     }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                height: 60,
+                width: 60,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFFDCFCE7),
+                ),
+                child: const Icon(
+                  Icons.send_rounded,
+                  color: Color(0xFF16A34A),
+                  size: 28,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Submit Manual Steps?',
+                style: GoogleFonts.inter(
+                  fontSize: 18.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '$_enteredSteps steps (${_distanceKm.toStringAsFixed(2)} km • $_calories kcal • ${_activeTimeMinutes.toStringAsFixed(1)} min)',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      color: Color(0xFFD97706),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'One-Time Submission: Once submitted, your steps are saved to History and the Submit button will be disabled for this programme.',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF92400E),
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: Text(
+                        'Cancel',
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        elevation: 0,
+                        backgroundColor: const Color(0xFF16A34A),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(
+                        'Submit Steps',
+                        style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (confirmed == true) {
+      await _submitManualEntry();
+    }
+  }
+
+  Future<void> _submitManualEntry() async {
 
     setState(() {
       _isSubmitting = true;
@@ -388,93 +526,179 @@ class _ManualStepEntryScreenState extends State<ManualStepEntryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.cardBackground,
-      body: Column(
-        children: [
-          // Header
-          Container(
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [AppColors.primaryDark, AppColors.primaryBlue],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.vertical(
-                bottom: Radius.circular(24),
-              ),
-            ),
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Manual Step Entry',
-                            style: GoogleFonts.inter(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                            ),
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final bool isLockedOrNotEnrolled =
+            _controller.isEnrolled == false || _controller.isMobileDisabled;
+
+        return Scaffold(
+          backgroundColor: AppColors.cardBackground,
+          body: Column(
+            children: [
+              // Header
+              Container(
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [AppColors.primaryDark, AppColors.primaryBlue],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.vertical(
+                    bottom: Radius.circular(24),
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            color: Colors.white,
+                            size: 20,
                           ),
-                          if (widget.targetSteps != null &&
-                              widget.targetSteps! > 0)
-                            Text(
-                              'Program Target: ${widget.targetSteps} steps',
-                              style: GoogleFonts.inter(
-                                color: Colors.white.withAlpha(220),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Manual Step Entry',
+                                style: GoogleFonts.inter(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Step History',
-                      icon: const Icon(Icons.history_rounded, color: Colors.white),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => FitnessHistoryScreen(
-                              programId: widget.programId,
-                            ),
+                              InkWell(
+                                onTap: () => showEditStepTargetDialog(
+                                  context,
+                                  _controller,
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Target: ${_controller.goal.toInt()} steps',
+                                        style: GoogleFonts.inter(
+                                          color: Colors.white.withAlpha(230),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      const Icon(
+                                        Icons.edit_rounded,
+                                        size: 13,
+                                        color: Colors.white,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        );
-                      },
+                        ),
+                        IconButton(
+                          tooltip: 'Step History',
+                          icon: const Icon(
+                            Icons.history_rounded,
+                            color: Colors.white,
+                          ),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => FitnessHistoryScreen(
+                                  programId: widget.programId,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
 
-          Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 1. Walked Steps Input Card
-                    Container(
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (isLockedOrNotEnrolled) ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            margin: const EdgeInsets.only(bottom: 16),
+                            decoration: BoxDecoration(
+                              color: _controller.isAlreadySubmitted &&
+                                      _controller.isEnrolled != false
+                                  ? const Color(0xFFF0FDF4)
+                                  : const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: _controller.isAlreadySubmitted &&
+                                        _controller.isEnrolled != false
+                                    ? const Color(0xFFBBF7D0)
+                                    : const Color(0xFFFECACA),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  _controller.isAlreadySubmitted &&
+                                          _controller.isEnrolled != false
+                                      ? Icons.check_circle_outline_rounded
+                                      : Icons.lock_outline_rounded,
+                                  color: _controller.isAlreadySubmitted &&
+                                          _controller.isEnrolled != false
+                                      ? const Color(0xFF16A34A)
+                                      : const Color(0xFFDC2626),
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    _controller.isEnrolled == false
+                                        ? 'Please enroll in this program before submitting steps.'
+                                        : _controller.submissionLock?.lockedByWeb ==
+                                                true
+                                            ? 'Step tracking was already submitted from web for this program.'
+                                            : 'Steps have already been submitted for this programme. The Submit button is disabled.',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: _controller.isAlreadySubmitted &&
+                                              _controller.isEnrolled != false
+                                          ? const Color(0xFF166534)
+                                          : const Color(0xFFB91C1C),
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        // 1. Walked Steps Input Card
+                        Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -762,9 +986,16 @@ class _ManualStepEntryScreenState extends State<ManualStepEntryScreen> {
 
                     const SizedBox(height: 26),
                     CustomButton(
-                      text: 'Submit Steps',
+                      text: isLockedOrNotEnrolled
+                          ? (_controller.isAlreadySubmitted
+                              ? 'Already Submitted'
+                              : 'Submission Disabled')
+                          : 'Submit Steps',
+                      isEnabled: !isLockedOrNotEnrolled,
                       isLoading: _isSubmitting,
-                      onPressed: _submitManualEntry,
+                      onPressed: isLockedOrNotEnrolled
+                          ? null
+                          : _confirmAndSubmitManualEntry,
                     ),
                   ],
                 ),
@@ -773,6 +1004,8 @@ class _ManualStepEntryScreenState extends State<ManualStepEntryScreen> {
           ),
         ],
       ),
+    );
+      },
     );
   }
 
