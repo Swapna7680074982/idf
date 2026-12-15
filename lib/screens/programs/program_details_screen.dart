@@ -661,17 +661,27 @@ class _ProgramDetailsScreenState extends State<ProgramDetailsScreen> {
                                           return;
                                         }
 
-                                        Navigator.of(context).push(
-                                          MaterialPageRoute(
-                                            builder: (_) => FootstepTrackerHubScreen(
-                                              targetSteps: activeProgram.targetStep,
-                                              programTitle: activeProgram.title,
-                                              programId: activeProgram.id,
-                                              isRegistered: isRegistered,
-                                              isOrganizer: activeProgram.isOrganizer,
-                                            ),
-                                          ),
-                                        );
+                                        Navigator.of(context)
+                                            .push(
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    FootstepTrackerHubScreen(
+                                                  targetSteps:
+                                                      activeProgram.targetStep,
+                                                  programTitle:
+                                                      activeProgram.title,
+                                                  programId: activeProgram.id,
+                                                  isRegistered: isRegistered,
+                                                  isOrganizer:
+                                                      activeProgram.isOrganizer,
+                                                ),
+                                              ),
+                                            )
+                                            .then((_) {
+                                          if (mounted) {
+                                            _fetchDetail();
+                                          }
+                                        });
                                       },
                                       icon: Icon(
                                         canAccessStepTracker

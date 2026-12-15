@@ -111,6 +111,9 @@ class ProgramFootTargetItem {
   final String programName;
   final bool footStep;
   final int? targetStep;
+  final int? defaultTargetStep;
+  final int? customTargetStep;
+  final bool isCustomTarget;
   final String? startDate;
   final String? endDate;
   final String eventStatus;
@@ -132,6 +135,9 @@ class ProgramFootTargetItem {
     required this.programName,
     this.footStep = true,
     this.targetStep,
+    this.defaultTargetStep,
+    this.customTargetStep,
+    this.isCustomTarget = false,
     this.startDate,
     this.endDate,
     this.eventStatus = 'upcoming',
@@ -166,6 +172,9 @@ class ProgramFootTargetItem {
 
     final idVal = parseInt(json['id'] ?? json['program_id']);
     final progIdVal = parseInt(json['program_id'] ?? json['id'], defaultVal: idVal);
+    final rawTarget = json['target_step'] ?? json['custom_target_step'];
+    final rawDefaultTarget = json['default_target_step'];
+    final rawCustomTarget = json['custom_target_step'];
 
     return ProgramFootTargetItem(
       id: idVal,
@@ -174,7 +183,12 @@ class ProgramFootTargetItem {
       title: (json['title'] ?? json['program_name'] ?? '').toString(),
       programName: (json['program_name'] ?? json['title'] ?? '').toString(),
       footStep: parseBool(json['foot_step'], defaultVal: true),
-      targetStep: json['target_step'] != null ? parseInt(json['target_step']) : null,
+      targetStep: rawTarget != null ? parseInt(rawTarget) : null,
+      defaultTargetStep:
+          rawDefaultTarget != null ? parseInt(rawDefaultTarget) : null,
+      customTargetStep:
+          rawCustomTarget != null ? parseInt(rawCustomTarget) : null,
+      isCustomTarget: parseBool(json['is_custom_target']),
       startDate: json['start_date']?.toString(),
       endDate: json['end_date']?.toString(),
       eventStatus: (json['event_status'] ?? 'upcoming').toString(),
@@ -189,6 +203,16 @@ class ProgramFootTargetItem {
       totalWalkedSteps: parseInt(json['total_walked_steps']),
     );
   }
+}
+
+class ProgramFootTargetUpdateResult {
+  final String message;
+  final ProgramFootTargetItem? item;
+
+  const ProgramFootTargetUpdateResult({
+    this.message = '',
+    this.item,
+  });
 }
 
 class HistoryDocumentUploadResult {
@@ -325,6 +349,64 @@ class FootstepService {
           .toList();
     }
     return const [];
+  }
+
+  /// Update personal target steps for a program
+  /// PUT / PATCH / POST /api/programs/foot/target (fallback: /api/foot/target)
+  static Future<ProgramFootTargetUpdateResult> updateProgramFootTarget({
+    required int programId,
+    required int targetStep,
+  }) async {
+    final body = <String, dynamic>{
+      'program_id': programId,
+      'target_step': targetStep,
+    };
+
+    final attempts = <Future<dynamic> Function()>[
+      () => ApiClient.put(ApiConfig.programsFootTarget, body: body),
+      () => ApiClient.patch(ApiConfig.programsFootTarget, body: body),
+      () => ApiClient.post(ApiConfig.programsFootTarget, body: body),
+      () => ApiClient.put(ApiConfig.footTarget, body: body),
+      () => ApiClient.patch(ApiConfig.footTarget, body: body),
+      () => ApiClient.post(ApiConfig.footTarget, body: body),
+    ];
+
+    dynamic response;
+    ApiException? lastNotFoundOrMethod;
+    for (final call in attempts) {
+      try {
+        response = await call();
+        lastNotFoundOrMethod = null;
+        break;
+      } on ApiException catch (e) {
+        if (e.statusCode == 404 || e.statusCode == 405) {
+          lastNotFoundOrMethod = e;
+          continue;
+        }
+        rethrow;
+      }
+    }
+
+    if (lastNotFoundOrMethod != null) {
+      throw lastNotFoundOrMethod;
+    }
+
+    if (response is Map<String, dynamic>) {
+      final msg = (response['message'] ?? '').toString().trim();
+      final data = response['data'] is Map<String, dynamic>
+          ? response['data'] as Map<String, dynamic>
+          : response;
+      return ProgramFootTargetUpdateResult(
+        message: msg.isNotEmpty
+            ? msg
+            : 'Personal target steps updated successfully',
+        item: ProgramFootTargetItem.fromJson(data),
+      );
+    }
+
+    return const ProgramFootTargetUpdateResult(
+      message: 'Personal target steps updated successfully',
+    );
   }
 
   /// D. Upload Proof Document Separately

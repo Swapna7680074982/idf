@@ -317,10 +317,13 @@ class StepTrackerController extends ChangeNotifier {
         );
         if (match.isNotEmpty) {
           final item = match.first;
-          if (!hasCustomGoal &&
+          if ((item.isCustomTarget || !hasCustomGoal) &&
               item.targetStep != null &&
               item.targetStep! > 0) {
             _goal = item.targetStep!.toDouble();
+            if (item.isCustomTarget) {
+              await _persistGoalAndTarget(isCustomOverride: true);
+            }
           }
           if (!_isOrganizer || item.isRegistered) {
             _isEnrolled = item.isRegistered;
@@ -402,9 +405,17 @@ class StepTrackerController extends ChangeNotifier {
             _isEnrolled = enrolled;
           }
         }
-        final progTarget = _toInt(res.program!['target_step']);
-        if (!hasCustomGoal && progTarget > 0) {
+        final isCustom = res.program!['is_custom_target'] == true ||
+            res.program!['is_custom_target'] == 1;
+        final progTarget = _toInt(
+          res.program!['custom_target_step'] ?? res.program!['target_step'],
+        );
+        if ((isCustom || !hasCustomGoal) && progTarget > 0) {
           _goal = progTarget.toDouble();
+          if (isCustom && effectiveProgramId != null && effectiveProgramId > 0) {
+            _customProgramGoals[effectiveProgramId] = _goal;
+            await _persistGoalAndTarget(isCustomOverride: true);
+          }
         }
       }
 
@@ -502,31 +513,43 @@ class StepTrackerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Updates the step goal locally (per program) and posts to POST /api/v1/footstep/target
-  Future<void> updateGoal(double newGoal) async {
+  /// Updates the step goal via PUT/PATCH/POST /api/programs/foot/target (or fallback /api/foot/target)
+  Future<String> updateGoal(double newGoal) async {
     final sanitized = newGoal < 1 ? 1.0 : newGoal;
+    final previousGoal = _goal;
     _goal = sanitized;
-    if (_activeProgramId != null && _activeProgramId! > 0) {
-      _customProgramGoals[_activeProgramId!] = _goal;
-    }
     notifyListeners();
-
-    await _persistGoalAndTarget(isCustomOverride: true);
 
     try {
-      final saved = await FootstepService.saveFootstepTarget(
-        _goal.toInt(),
-        programId: _activeProgramId,
-      );
+      if (_activeProgramId != null && _activeProgramId! > 0) {
+        final result = await FootstepService.updateProgramFootTarget(
+          programId: _activeProgramId!,
+          targetStep: sanitized.toInt(),
+        );
+        final confirmedSteps = result.item?.targetStep;
+        if (confirmedSteps != null && confirmedSteps > 0) {
+          _goal = confirmedSteps.toDouble();
+        }
+        _customProgramGoals[_activeProgramId!] = _goal;
+        await _persistGoalAndTarget(isCustomOverride: true);
+        notifyListeners();
+        return result.message.isNotEmpty
+            ? result.message
+            : 'Personal target steps updated successfully';
+      }
+
+      final saved = await FootstepService.saveFootstepTarget(_goal.toInt());
       if (saved.targetId != null) {
         _targetId = saved.targetId;
-        await _persistGoalAndTarget(isCustomOverride: true);
       }
+      await _persistGoalAndTarget(isCustomOverride: true);
+      notifyListeners();
+      return 'Step target updated to ${_goal.toInt()} steps.';
     } catch (e) {
-      debugPrint('updateGoal error: $e');
+      _goal = previousGoal;
+      notifyListeners();
+      rethrow;
     }
-
-    notifyListeners();
   }
 
   Future<void> updateSensitivity(double value) async {
