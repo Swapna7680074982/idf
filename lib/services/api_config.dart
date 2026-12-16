@@ -1,7 +1,7 @@
 class ApiConfig {
   /// Base API URL set to user's server IP
-  //static String baseUrl = 'https://apps.hhclservices.com/mdrf_staging';
-  static String baseUrl = 'http://192.168.212.77:5813';
+  static String baseUrl = 'https://apps.hhclservices.com/mdrf_staging';
+  //static String baseUrl = 'http://192.168.212.77:5813';
   /// Helper to safely resolve media & file URLs whether relative or absolute
   static String resolveMediaUrl(String? path) {
     return resolveImageUrl(path) ?? '';
