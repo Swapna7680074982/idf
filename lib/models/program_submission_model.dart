@@ -29,11 +29,13 @@ class ProgramSubmissionModel {
   DateTime? startDate;
   DateTime? endDate;
   String country;
+  String countryCode;
   int? countryId;
   String regionState;
   int? regionId;
   String city;
   int? cityId;
+  String area;
   String pincode;
   String venueAddress;
   double? latitude;
@@ -78,11 +80,13 @@ class ProgramSubmissionModel {
     this.startDate,
     this.endDate,
     this.country = '',
+    this.countryCode = '',
     this.countryId,
     this.regionState = '',
     this.regionId,
     this.city = '',
     this.cityId,
+    this.area = '',
     this.pincode = '',
     this.venueAddress = '',
     this.latitude,
@@ -123,11 +127,13 @@ class ProgramSubmissionModel {
     DateTime? startDate,
     DateTime? endDate,
     String? country,
+    String? countryCode,
     int? countryId,
     String? regionState,
     int? regionId,
     String? city,
     int? cityId,
+    String? area,
     String? pincode,
     String? venueAddress,
     double? latitude,
@@ -163,11 +169,13 @@ class ProgramSubmissionModel {
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
       country: country ?? this.country,
+      countryCode: countryCode ?? this.countryCode,
       countryId: countryId ?? this.countryId,
       regionState: regionState ?? this.regionState,
       regionId: regionId ?? this.regionId,
       city: city ?? this.city,
       cityId: cityId ?? this.cityId,
+      area: area ?? this.area,
       pincode: pincode ?? this.pincode,
       venueAddress: venueAddress ?? this.venueAddress,
       latitude: latitude ?? this.latitude,
@@ -221,11 +229,13 @@ class ProgramSubmissionModel {
     if (other.startDate != null) startDate = other.startDate;
     if (other.endDate != null) endDate = other.endDate;
     if (other.country.isNotEmpty) country = other.country;
+    if (other.countryCode.isNotEmpty) countryCode = other.countryCode;
     if (other.countryId != null) countryId = other.countryId;
     if (other.regionState.isNotEmpty) regionState = other.regionState;
     if (other.regionId != null) regionId = other.regionId;
     if (other.city.isNotEmpty) city = other.city;
     if (other.cityId != null) cityId = other.cityId;
+    if (other.area.isNotEmpty) area = other.area;
     if (other.pincode.isNotEmpty) pincode = other.pincode;
     if (other.venueAddress.isNotEmpty) venueAddress = other.venueAddress;
     if (other.latitude != null) latitude = other.latitude;
@@ -483,9 +493,17 @@ class ProgramSubmissionModel {
       } catch (_) {}
     }
 
+    final locationMap = json['location'] is Map<String, dynamic>
+        ? json['location'] as Map<String, dynamic>
+        : (json['location'] is Map
+            ? Map<String, dynamic>.from(json['location'] as Map)
+            : <String, dynamic>{});
+
     final country = (programInfo['country'] ??
             programInfo['country_text'] ??
             eventDetails['country'] ??
+            locationMap['country'] ??
+            locationMap['country_text'] ??
             json['country_text'] ??
             json['country'] ??
             programModel?.country ??
@@ -502,10 +520,13 @@ class ProgramSubmissionModel {
             programInfo['region_state'] ??
             programInfo['state'] ??
             eventDetails['region'] ??
+            locationMap['region'] ??
+            locationMap['region_text'] ??
             json['region_text'] ??
             json['region_state'] ??
             json['state'] ??
             json['region'] ??
+            programModel?.region ??
             '')
         .toString()
         .trim();
@@ -517,6 +538,8 @@ class ProgramSubmissionModel {
     final city = (programInfo['city'] ??
             programInfo['city_text'] ??
             eventDetails['city'] ??
+            locationMap['city'] ??
+            locationMap['city_text'] ??
             json['city_text'] ??
             json['city'] ??
             programModel?.city ??
@@ -528,13 +551,28 @@ class ProgramSubmissionModel {
       '${programInfo['city_id'] ?? json['city_id'] ?? ''}',
     );
 
+    final area = (programInfo['area_text'] ??
+            programInfo['area'] ??
+            eventDetails['area_text'] ??
+            eventDetails['area'] ??
+            locationMap['area_text'] ??
+            locationMap['area'] ??
+            json['area_text'] ??
+            json['area'] ??
+            programModel?.area ??
+            '')
+        .toString()
+        .trim();
+
     final pincode = (programInfo['pincode'] ??
             programInfo['postal_code'] ??
             programInfo['zip_code'] ??
             eventDetails['pincode'] ??
+            locationMap['pincode'] ??
             json['pincode'] ??
             json['postal_code'] ??
             json['zip_code'] ??
+            programModel?.pincode ??
             '')
         .toString()
         .trim();
@@ -542,6 +580,7 @@ class ProgramSubmissionModel {
     final venue = (programInfo['venue'] ??
             programInfo['venue_address'] ??
             eventDetails['venue'] ??
+            locationMap['venue'] ??
             json['venue'] ??
             json['venue_address'] ??
             programModel?.venue ??
@@ -738,6 +777,7 @@ class ProgramSubmissionModel {
       regionId: regionId,
       city: city,
       cityId: cityId,
+      area: area,
       pincode: pincode,
       venueAddress: venue,
       latitude: (programInfo['latitude'] is num)
@@ -789,6 +829,7 @@ class ProgramSubmissionModel {
       if (item.regionId != null) fromJsonModel.regionId = item.regionId;
       if (item.city.isNotEmpty) fromJsonModel.city = item.city;
       if (item.cityId != null) fromJsonModel.cityId = item.cityId;
+      if (item.area.isNotEmpty) fromJsonModel.area = item.area;
       if (item.pincode.isNotEmpty) fromJsonModel.pincode = item.pincode;
       if (item.venue != null && item.venue!.isNotEmpty) fromJsonModel.venueAddress = item.venue!;
       if (item.referenceNumber.isNotEmpty) fromJsonModel.referenceNumber = item.referenceNumber;
@@ -864,6 +905,7 @@ class ProgramSubmissionModel {
       regionId: item.regionId,
       city: item.city,
       cityId: item.cityId,
+      area: item.area,
       pincode: item.pincode,
       agenda: realAgenda.map((a) => '${a['start_time']}: ${a['title']}').join('\n'),
       agendaItems: realAgenda,

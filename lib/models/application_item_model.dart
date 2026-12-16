@@ -28,6 +28,7 @@ class ProgramApplicationItem {
   final int? regionId;
   final String city;
   final int? cityId;
+  final String area;
   final String pincode;
   final bool editable;
   final bool canResubmit;
@@ -65,6 +66,7 @@ class ProgramApplicationItem {
     this.regionId,
     this.city = '',
     this.cityId,
+    this.area = '',
     this.pincode = '',
     this.editable = false,
     this.canResubmit = false,
@@ -128,7 +130,10 @@ class ProgramApplicationItem {
         ? 'Rejected'
         : _normalizeStatus(statusStr);
 
-    String parsedCountry = (json['country'] ?? json['country_text'] ?? json['country_name'] ?? '').toString();
+    final Map<String, dynamic>? locObj =
+        json['location'] is Map ? Map<String, dynamic>.from(json['location'] as Map) : null;
+    String parsedCountry =
+        (json['country'] ?? json['country_text'] ?? json['country_name'] ?? locObj?['country'] ?? '').toString();
     int? parsedCountryId = json['country_id'] is int ? json['country_id'] as int : int.tryParse(json['country_id']?.toString() ?? '');
     String parsedRegion = (json['region'] ??
             json['region_state'] ??
@@ -137,15 +142,22 @@ class ProgramApplicationItem {
             json['state'] ??
             json['state_name'] ??
             json['province'] ??
+            locObj?['region'] ??
+            locObj?['state'] ??
             '')
         .toString();
     int? parsedRegionId = json['region_id'] is int
         ? json['region_id'] as int
         : int.tryParse((json['region_id'] ?? json['state_id'])?.toString() ?? '');
-    String parsedCity = (json['city_text'] ?? json['city_name'] ?? json['city'] ?? '').toString();
+    String parsedCity =
+        (json['city_text'] ?? json['city_name'] ?? json['city'] ?? locObj?['city'] ?? '').toString();
     int? parsedCityId = json['city_id'] is int ? json['city_id'] as int : int.tryParse(json['city_id']?.toString() ?? '');
-    String parsedPincode = (json['pincode'] ?? json['postal_code'] ?? json['zip_code'] ?? '').toString();
-    final rawLocationStr = (json['location'] ?? json['city_text'] ?? json['city'] ?? '').toString();
+    String parsedArea =
+        (json['area_text'] ?? json['area'] ?? locObj?['area_text'] ?? locObj?['area'] ?? '').toString();
+    String parsedPincode =
+        (json['pincode'] ?? json['postal_code'] ?? json['zip_code'] ?? locObj?['pincode'] ?? '').toString();
+    final rawLocationStr =
+        (json['location'] is String ? json['location'] : (json['city_text'] ?? json['city'] ?? '')).toString();
 
     // If city contains commas or country/region are empty, parse combined location parts
     if (parsedCity.contains(',') || (rawLocationStr.contains(',') && (parsedCountry.isEmpty || parsedRegion.isEmpty))) {
@@ -192,6 +204,7 @@ class ProgramApplicationItem {
       regionId: parsedRegionId,
       city: parsedCity,
       cityId: parsedCityId,
+      area: parsedArea,
       pincode: parsedPincode,
       editable: json['editable'] == true,
       canResubmit: json['can_resubmit'] == true || json['canResubmit'] == true,
@@ -216,7 +229,9 @@ class ProgramApplicationItem {
         : (item.status ?? 'Submitted');
     final normalizedStatus = _normalizeStatus(statusStr);
 
-    final loc = [item.cityText, item.countryText].where((s) => s != null && s.isNotEmpty).join(', ');
+    final loc = [item.areaText, item.cityText, item.countryText]
+        .where((s) => s != null && s.trim().isNotEmpty)
+        .join(', ');
 
     return ProgramApplicationItem(
       id: item.id.toString(),
@@ -228,7 +243,10 @@ class ProgramApplicationItem {
       endDate: item.endDate ?? item.startDate,
       location: loc,
       country: item.countryText ?? '',
+      region: item.regionText ?? '',
       city: item.cityText ?? '',
+      area: item.areaText ?? '',
+      pincode: item.pincode ?? '',
       organizer: item.organizerName,
       submittedDate: item.registeredAt ?? item.startDate ?? '',
       lastUpdatedDate: item.registeredAt ?? item.startDate ?? '',
@@ -274,7 +292,10 @@ class ProgramApplicationItem {
       location: model.location,
       venue: model.venue,
       country: model.country,
+      region: model.region,
       city: model.city,
+      area: model.area,
+      pincode: model.pincode,
       organizer: model.organizer,
       submittedDate: model.startDate,
       lastUpdatedDate: model.startDate,
@@ -348,6 +369,7 @@ class CertificateApplicationItem {
   final int? countryId;
   final String city;
   final int? cityId;
+  final String area;
   final String pincode;
   final Map<String, dynamic>? rawJson;
 
@@ -378,6 +400,7 @@ class CertificateApplicationItem {
     this.countryId,
     this.city = '',
     this.cityId,
+    this.area = '',
     this.pincode = '',
     this.rawJson,
   });

@@ -315,6 +315,14 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
             widget.item.cityId?.toString() ??
             '');
 
+    String rawArea = (programInfo?['area_text'] ??
+        programInfo?['area'] ??
+        _liveDetail?['area_text'] ??
+        _liveDetail?['area'] ??
+        _liveProgram?.area ??
+        widget.item.area)
+        .toString().trim();
+
     String rawPincode = (programInfo?['pincode'] ??
         programInfo?['postal_code'] ??
         programInfo?['zip_code'] ??
@@ -592,6 +600,7 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
       regionId: rawRegionId,
       city: rawCity,
       cityId: rawCityId,
+      area: rawArea,
       pincode: rawPincode,
       venue: venue,
       rawBanner: rawBanner,
@@ -1442,6 +1451,7 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
     int? regionId,
     String? city,
     int? cityId,
+    String? area,
     String? pincode,
     String? venue,
     String? rawBanner,
@@ -1509,6 +1519,7 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
       regionId: regionId,
       city: (city != null && city.isNotEmpty) ? city : (location ?? ''),
       cityId: cityId,
+      area: area ?? '',
       pincode: pincode ?? '',
       agenda: realAgenda.map((a) => '${(a['time'] ?? a['start_time'] ?? '').isNotEmpty ? (a['time'] ?? a['start_time']) : '09:00'}: ${a['title'] ?? ''}').join('\n'),
       agendaItems: realAgenda.map((a) => {

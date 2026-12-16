@@ -3,7 +3,6 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme.dart';
 import '../../../models/certification_model.dart';
 import '../widgets/evidence_upload_tile.dart';
-import '../widgets/supporting_material_sheet.dart';
 
 class Step8SupportingDocuments extends StatefulWidget {
   final CertificationApplicationModel model;
@@ -24,6 +23,30 @@ class Step8SupportingDocuments extends StatefulWidget {
 
 class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
   bool _validationAttempted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureDefaultSupportingItem();
+  }
+
+  void _ensureDefaultSupportingItem() {
+    final hasAny =
+        widget.model.evidenceItems.any((e) => e.isSupportingMaterial);
+    if (!hasAny) {
+      widget.model.evidenceItems.add(
+        EvidenceItem(
+          id: 'supporting_${DateTime.now().millisecondsSinceEpoch}',
+          title: 'Supporting Document 1',
+          description: '',
+          evidenceKind: 'either',
+          willUpload: true,
+          isSupportingMaterial: true,
+          siteType: 'on_site',
+        ),
+      );
+    }
+  }
 
   Widget _buildHeader() {
     return Container(
@@ -74,19 +97,23 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
     );
   }
 
-  Future<void> _addSupportingDocument() async {
+  void _addSupportingDocument() {
     final suppCount = widget.model.evidenceItems
         .where((e) => e.isSupportingMaterial)
         .length;
-    final newItem = await showAddSupportingMaterialSheet(
-      context,
-      nextIndex: suppCount + 1,
-    );
-    if (newItem != null && mounted) {
-      setState(() {
-        widget.model.evidenceItems.add(newItem);
-      });
-    }
+    setState(() {
+      widget.model.evidenceItems.add(
+        EvidenceItem(
+          id: 'supporting_${DateTime.now().millisecondsSinceEpoch}',
+          title: 'Supporting Document ${suppCount + 1}',
+          description: '',
+          evidenceKind: 'either',
+          willUpload: true,
+          isSupportingMaterial: true,
+          siteType: 'on_site',
+        ),
+      );
+    });
   }
 
   void _handleContinue() {
@@ -94,13 +121,19 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
         .where((e) => e.isSupportingMaterial)
         .toList();
 
+    for (var i = 0; i < supportingItems.length; i++) {
+      if (supportingItems[i].title.trim().isEmpty) {
+        supportingItems[i].title = 'Supporting Document ${i + 1}';
+      }
+    }
+
     if (supportingItems.isEmpty ||
         !supportingItems.any((e) => e.willUpload && e.hasAttachments)) {
       setState(() => _validationAttempted = true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Please add and upload at least one supporting document to continue.',
+            'Please upload at least one supporting document or photo to continue.',
           ),
           backgroundColor: Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
@@ -119,8 +152,8 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
         SnackBar(
           content: Text(
             missingAttachments.length == 1
-                ? 'Please upload files for "${missingAttachments.first.title}", or select "No" / remove it.'
-                : 'Please upload files for supporting documents marked "Yes", or select "No".',
+                ? 'Please upload files for "${missingAttachments.first.title}", or remove it.'
+                : 'Please upload files for all supporting documents, or remove unused ones.',
           ),
           backgroundColor: const Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
@@ -133,9 +166,7 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
       return e.isSupportingMaterial &&
           e.willUpload &&
           e.siteType == 'non_on_site' &&
-          (e.manualAddress.trim().isEmpty ||
-              e.manualLatitude == null ||
-              e.manualLongitude == null);
+          e.manualAddress.trim().isEmpty;
     }).toList();
 
     if (missingNonOnSiteLocation.isNotEmpty) {
@@ -144,8 +175,8 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
         SnackBar(
           content: Text(
             missingNonOnSiteLocation.length == 1
-                ? 'Please enter an address and capture Lat/Long for "${missingNonOnSiteLocation.first.title}".'
-                : 'Please enter addresses and capture Lat/Long for all Non On Site supporting documents.',
+                ? 'Please enter an address for "${missingNonOnSiteLocation.first.title}".'
+                : 'Please enter an address for all Non On Site supporting documents.',
           ),
           backgroundColor: const Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
@@ -160,6 +191,7 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
 
   @override
   Widget build(BuildContext context) {
+    _ensureDefaultSupportingItem();
     final supportingItems = widget.model.evidenceItems
         .where((e) => e.isSupportingMaterial)
         .toList();
@@ -198,7 +230,7 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Add at least one supporting document or photo here. Choose "On Site" to stamp GPS location onto photos, or "Non On Site" to enter a required address and Lat/Long without modifying the image.',
+                            'Upload at least one photo or document below. Choose "On Site" to add your current address onto photos, or "Non On Site" to search and enter an address.',
                             style: GoogleFonts.inter(
                               fontSize: 12,
                               color: const Color(0xFF1D4ED8),
@@ -211,82 +243,20 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
                     ),
                   ),
 
-                  if (supportingItems.isEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 14),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 24,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _validationAttempted
-                            ? const Color(0xFFFEF2F2)
-                            : const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: _validationAttempted
-                              ? const Color(0xFFFCA5A5)
-                              : const Color(0xFFE2E8F0),
-                        ),
-                      ),
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: _validationAttempted
-                                  ? const Color(0xFFFEE2E2)
-                                  : const Color(0xFFE0F2FE),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              Icons.note_add_outlined,
-                              color: _validationAttempted
-                                  ? const Color(0xFFDC2626)
-                                  : AppColors.primaryBlue,
-                              size: 22,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            'At least 1 supporting document required',
-                            style: GoogleFonts.inter(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: _validationAttempted
-                                  ? const Color(0xFF991B1B)
-                                  : const Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Please add and upload at least one supporting document (certificate, letter, brochure, or venue photo) to continue.',
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              color: _validationAttempted
-                                  ? const Color(0xFFB91C1C)
-                                  : const Color(0xFF64748B),
-                              height: 1.35,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    ...supportingItems.map(
-                      (item) => EvidenceUploadTile(
-                        item: item,
-                        showValidationErrors: _validationAttempted,
-                        onUpdated: () => setState(() {}),
-                        onRemove: () {
-                          setState(() {
-                            widget.model.evidenceItems.remove(item);
-                          });
-                        },
-                      ),
+                  ...supportingItems.map(
+                    (item) => EvidenceUploadTile(
+                      item: item,
+                      showValidationErrors: _validationAttempted,
+                      onUpdated: () => setState(() {}),
+                      onRemove: supportingItems.length > 1
+                          ? () {
+                              setState(() {
+                                widget.model.evidenceItems.remove(item);
+                              });
+                            }
+                          : null,
                     ),
+                  ),
 
                   SizedBox(
                     width: double.infinity,
@@ -298,9 +268,7 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
                         color: AppColors.primaryBlue,
                       ),
                       label: Text(
-                        supportingItems.isEmpty
-                            ? 'Add Supporting Document'
-                            : 'Add Another Supporting Document',
+                        'Add Another Document',
                         style: GoogleFonts.inter(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,

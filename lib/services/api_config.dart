@@ -16,6 +16,12 @@ class ApiConfig {
   static String get countries => '$baseUrl/api/meta/countries';
   static String get regions => '$baseUrl/api/meta/regions';
   static String get cities => '$baseUrl/api/meta/cities';
+  static String get metaLocationCountries => '$baseUrl/api/v1/meta/locations/countries';
+  static String get metaLocationRegions => '$baseUrl/api/v1/meta/locations/regions';
+  static String get metaLocationCities => '$baseUrl/api/v1/meta/locations/cities';
+  static String get metaLocationAreas => '$baseUrl/api/v1/meta/locations/areas';
+  static String get metaLocationDetails => '$baseUrl/api/v1/meta/locations/details';
+  static String get metaLocationPincode => '$baseUrl/api/v1/meta/locations/pincode';
   static String get legal => '$baseUrl/api/meta/legal';
 
   // Authentication & Account Lifecycle
@@ -47,9 +53,11 @@ class ApiConfig {
 
   // 06. Programs
   static String get programs => '$baseUrl/api/programs';
+  static String get programsV1 => '$baseUrl/api/v1/programs';
   static String get programBanner => '$baseUrl/api/programs/banner';
   static String get programsRegistered => '$baseUrl/api/programs/registered';
   static String programDetail(dynamic id) => '$baseUrl/api/programs/$id';
+  static String programDetailV1(dynamic id) => '$baseUrl/api/v1/programs/$id';
   static String programAttendees(dynamic id) => '$baseUrl/api/programs/$id/attendees';
   static String programRegister(dynamic id) => '$baseUrl/api/programs/$id/register';
   static String programAiValidation(dynamic id) => '$baseUrl/api/programs/$id/ai-validation';

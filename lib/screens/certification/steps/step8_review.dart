@@ -189,11 +189,16 @@ class Step8Review extends StatelessWidget {
                           const SizedBox(height: 6),
                           _buildDetailItem('Address', model.address),
                         ],
-                        if (model.city.isNotEmpty || model.regionState.isNotEmpty || model.country.isNotEmpty) ...[
+                        if (model.area.isNotEmpty ||
+                            model.city.isNotEmpty ||
+                            model.regionState.isNotEmpty ||
+                            model.country.isNotEmpty) ...[
                           const SizedBox(height: 6),
                           _buildDetailItem(
-                            'City / Region / Country',
-                            [model.city, model.regionState, model.country].where((s) => s.isNotEmpty).join(', '),
+                            'Area / City / Region / Country',
+                            [model.area, model.city, model.regionState, model.country]
+                                .where((s) => s.isNotEmpty)
+                                .join(', '),
                           ),
                         ],
                         if (model.pincode.isNotEmpty) ...[
@@ -256,9 +261,6 @@ class Step8Review extends StatelessWidget {
                           ...model.evidenceItems
                               .where((e) => !e.isSupportingMaterial && e.willUpload && e.hasAttachments)
                               .map((ev) {
-                            final hasGps = ev.attachments.any(
-                              (a) => a.latitude != null && a.longitude != null,
-                            );
                             final isOnSite = ev.siteType == 'on_site';
                             return Padding(
                               padding: const EdgeInsets.symmetric(vertical: 4.5),
@@ -293,9 +295,7 @@ class Step8Review extends StatelessWidget {
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
-                                      hasGps
-                                          ? '${ev.siteTypeLabel} • GPS'
-                                          : ev.siteTypeLabel,
+                                      ev.siteTypeLabel,
                                       style: GoogleFonts.inter(
                                         fontSize: 10,
                                         fontWeight: FontWeight.w700,
@@ -374,9 +374,6 @@ class Step8Review extends StatelessWidget {
                           ...model.evidenceItems
                               .where((e) => e.isSupportingMaterial && e.willUpload && e.hasAttachments)
                               .map((ev) {
-                            final hasGps = ev.attachments.any(
-                              (a) => a.latitude != null && a.longitude != null,
-                            );
                             final isOnSite = ev.siteType == 'on_site';
                             return Padding(
                               padding: const EdgeInsets.symmetric(vertical: 4.5),
@@ -411,9 +408,7 @@ class Step8Review extends StatelessWidget {
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
-                                      hasGps
-                                          ? '${ev.siteTypeLabel} • GPS'
-                                          : ev.siteTypeLabel,
+                                      ev.siteTypeLabel,
                                       style: GoogleFonts.inter(
                                         fontSize: 10,
                                         fontWeight: FontWeight.w700,

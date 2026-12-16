@@ -52,7 +52,10 @@ class ProgramApiItem {
   final String? bannerImageUrl;
   final String? banner;
   final String? cityText;
+  final String? regionText;
+  final String? areaText;
   final String? countryText;
+  final String? pincode;
   final String? startDate;
   final String? endDate;
   final String eventStatus;
@@ -77,7 +80,10 @@ class ProgramApiItem {
     this.bannerImageUrl,
     this.banner,
     this.cityText,
+    this.regionText,
+    this.areaText,
     this.countryText,
+    this.pincode,
     this.startDate,
     this.endDate,
     required this.eventStatus,
@@ -112,6 +118,7 @@ class ProgramApiItem {
         rawFootStep == '1' ||
         rawFootStep?.toString().toLowerCase() == 'true';
 
+    final locMap = json['location'] is Map ? json['location'] as Map : const {};
     return ProgramApiItem(
       id: json['id'] is int ? json['id'] as int : int.tryParse(json['id']?.toString() ?? '0') ?? 0,
       programNo: json['program_no']?.toString(),
@@ -126,8 +133,11 @@ class ProgramApiItem {
       coverImageUrl: effectiveCover?.toString(),
       bannerImageUrl: effectiveBanner?.toString(),
       banner: json['banner']?.toString(),
-      cityText: (json['city_text'] ?? json['city'])?.toString(),
-      countryText: (json['country_text'] ?? json['country'])?.toString(),
+      cityText: (json['city_text'] ?? json['city'] ?? locMap['city'])?.toString(),
+      regionText: (json['region_text'] ?? json['region'] ?? locMap['region'])?.toString(),
+      areaText: (json['area_text'] ?? json['area'] ?? locMap['area'])?.toString(),
+      countryText: (json['country_text'] ?? json['country'] ?? locMap['country'])?.toString(),
+      pincode: (json['pincode'] ?? locMap['pincode'])?.toString(),
       startDate: json['start_date']?.toString(),
       endDate: json['end_date']?.toString(),
       eventStatus: json['event_status']?.toString() ?? 'upcoming',

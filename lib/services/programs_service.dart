@@ -144,9 +144,8 @@ class ProgramsService {
     required String cityText,
     required String countryText,
     String? regionText,
+    String? areaText,
     String? pincode,
-    double? latitude,
-    double? longitude,
     required String startDate,
     required String endDate,
     required String contactPerson,
@@ -186,16 +185,11 @@ class ProgramsService {
       'email': contactEmail,
       'start_date': startDate,
       'end_date': endDate,
-      'country': countryText,
-      if (regionText != null && regionText.isNotEmpty) 'region': regionText,
-      'city': cityText,
-      if (pincode != null && pincode.trim().isNotEmpty) ...{
-        'pincode': pincode.trim(),
-        'postal_code': pincode.trim(),
-        'zip_code': pincode.trim(),
-      },
-      'latitude': ?latitude,
-      'longitude': ?longitude,
+      'country_text': countryText,
+      if (regionText != null && regionText.trim().isNotEmpty) 'region_text': regionText.trim(),
+      'city_text': cityText,
+      if (areaText != null && areaText.trim().isNotEmpty) 'area_text': areaText.trim(),
+      if (pincode != null && pincode.trim().isNotEmpty) 'pincode': pincode.trim(),
       'venue': venue,
       'program_agenda_schedule': agenda,
       'materials': materials,
@@ -206,10 +200,22 @@ class ProgramsService {
       'status': effectiveStatus,
     };
 
-    final response = await ApiClient.post(
-      ApiConfig.programs,
-      body: body,
-    );
+    dynamic response;
+    try {
+      response = await ApiClient.post(
+        ApiConfig.programsV1,
+        body: body,
+      );
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) {
+        response = await ApiClient.post(
+          ApiConfig.programs,
+          body: body,
+        );
+      } else {
+        rethrow;
+      }
+    }
 
     if (response is Map<String, dynamic>) {
       return ProgramSubmissionResponse.fromJson(response);
@@ -230,13 +236,12 @@ class ProgramsService {
     String? organizationType,
     required String about,
     required String venue,
-    required int countryId,
+    int? countryId,
     required String cityText,
     required String countryText,
     String? regionText,
+    String? areaText,
     String? pincode,
-    double? latitude,
-    double? longitude,
     required String startDate,
     required String endDate,
     required String contactPerson,
@@ -275,16 +280,11 @@ class ProgramsService {
       'email': contactEmail,
       'start_date': startDate,
       'end_date': endDate,
-      'country': countryText,
-      if (regionText != null && regionText.isNotEmpty) 'region': regionText,
-      'city': cityText,
-      if (pincode != null && pincode.trim().isNotEmpty) ...{
-        'pincode': pincode.trim(),
-        'postal_code': pincode.trim(),
-        'zip_code': pincode.trim(),
-      },
-      'latitude': ?latitude,
-      'longitude': ?longitude,
+      'country_text': countryText,
+      if (regionText != null && regionText.trim().isNotEmpty) 'region_text': regionText.trim(),
+      'city_text': cityText,
+      if (areaText != null && areaText.trim().isNotEmpty) 'area_text': areaText.trim(),
+      if (pincode != null && pincode.trim().isNotEmpty) 'pincode': pincode.trim(),
       'venue': venue,
       'program_agenda_schedule': agenda,
       'materials': effectiveMaterials,
@@ -301,9 +301,6 @@ class ProgramsService {
       'organizer_name': organizerName,
       'about': about,
       'program_description': about,
-      'country_id': countryId,
-      'country_text': countryText,
-      'city_text': cityText,
       'contact_phone': contactPhone,
       'contact_email': contactEmail,
       'agenda': agenda,
@@ -322,10 +319,22 @@ class ProgramsService {
       body['cover_file_id'] = effectiveBannerId;
     }
 
-    final response = await ApiClient.put(
-      ApiConfig.programDetail(id),
-      body: body,
-    );
+    dynamic response;
+    try {
+      response = await ApiClient.put(
+        ApiConfig.programDetailV1(id),
+        body: body,
+      );
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) {
+        response = await ApiClient.put(
+          ApiConfig.programDetail(id),
+          body: body,
+        );
+      } else {
+        rethrow;
+      }
+    }
 
     if (response is Map<String, dynamic>) {
       return response;

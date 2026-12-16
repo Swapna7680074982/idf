@@ -592,6 +592,19 @@ class EvidenceItem {
   String get siteTypeLabel =>
       siteType == 'non_on_site' ? 'Non On Site' : 'On Site';
 
+  /// Switches between `on_site` and `non_on_site` and resets site-specific data
+  /// (attachments, manual address, and coordinates) so On Site and Non On Site
+  /// data never carry over into each other.
+  void switchSiteType(String nextSiteType) {
+    if (siteType == nextSiteType) return;
+    siteType = nextSiteType;
+    attachments.clear();
+    manualAddress = '';
+    manualLatitude = null;
+    manualLongitude = null;
+    stampLocationOnNonSite = false;
+  }
+
   String? get filePath => attachments.isNotEmpty ? attachments.first.filePath : null;
   set filePath(String? val) {
     if (val == null) {
@@ -910,11 +923,13 @@ class CertificationApplicationModel {
   String institutionName;
   String address;
   String country;
+  String countryCode;
   int? countryId;
   String regionState;
   int? regionId;
   String city;
   int? cityId;
+  String area;
   String pincode;
   double? latitude;
   double? longitude;
@@ -989,11 +1004,13 @@ class CertificationApplicationModel {
     this.institutionName = '',
     this.address = '',
     this.country = '',
+    this.countryCode = '',
     this.countryId,
     this.regionState = '',
     this.regionId,
     this.city = '',
     this.cityId,
+    this.area = '',
     this.pincode = '',
     this.latitude,
     this.longitude,
@@ -1685,6 +1702,22 @@ class CertificationApplicationModel {
         ? rawCityId
         : int.tryParse(rawCityId?.toString() ?? '');
 
+    final resolvedArea = (inst?['area_text'] ??
+            inst?['area'] ??
+            appMap['area_text'] ??
+            appMap['area'] ??
+            rawDetails['area_text'] ??
+            rawDetails['area'] ??
+            '')
+        .toString()
+        .trim();
+    final resolvedCountryCode = (inst?['country_code'] ??
+            appMap['country_code'] ??
+            rawDetails['country_code'] ??
+            '')
+        .toString()
+        .trim();
+
     final model = CertificationApplicationModel(
       id: parsedId,
       applicationId: appMap['application_id']?.toString() ?? appMap['application_no']?.toString(),
@@ -1695,11 +1728,13 @@ class CertificationApplicationModel {
       institutionName: inst?['name']?.toString() ?? appMap['institution_name']?.toString() ?? '',
       address: inst?['address']?.toString() ?? appMap['address']?.toString() ?? rawDetails['address']?.toString() ?? '',
       country: resolvedCountry,
+      countryCode: resolvedCountryCode,
       countryId: resolvedCountryId,
       regionState: resolvedRegion,
       regionId: resolvedRegionId,
       city: resolvedCity,
       cityId: resolvedCityId,
+      area: resolvedArea,
       pincode: inst?['pincode']?.toString() ??
           inst?['postal_code']?.toString() ??
           inst?['zip_code']?.toString() ??
@@ -1738,11 +1773,13 @@ class CertificationApplicationModel {
     if (other.institutionName.isNotEmpty) institutionName = other.institutionName;
     if (other.address.isNotEmpty) address = other.address;
     if (other.country.isNotEmpty) country = other.country;
+    if (other.countryCode.isNotEmpty) countryCode = other.countryCode;
     if (other.countryId != null) countryId = other.countryId;
     if (other.regionState.isNotEmpty) regionState = other.regionState;
     if (other.regionId != null) regionId = other.regionId;
     if (other.city.isNotEmpty) city = other.city;
     if (other.cityId != null) cityId = other.cityId;
+    if (other.area.isNotEmpty) area = other.area;
     if (other.pincode.isNotEmpty) pincode = other.pincode;
     if (other.latitude != null) latitude = other.latitude;
     if (other.longitude != null) longitude = other.longitude;
@@ -1840,11 +1877,9 @@ class CertificationApplicationModel {
             : (effectiveUrl.isNotEmpty ? effectiveUrl.split('/').last : 'evidence_doc');
 
         if (effectiveUrl.isNotEmpty || effectiveName.isNotEmpty) {
-          final effectiveAddr = (att.locationAddress != null && att.locationAddress!.isNotEmpty)
-              ? att.locationAddress!
-              : (e.manualAddress.trim().isNotEmpty ? e.manualAddress.trim() : null);
-          final effectiveLat = att.latitude ?? e.manualLatitude;
-          final effectiveLng = att.longitude ?? e.manualLongitude;
+                final effectiveAddr = (att.locationAddress != null && att.locationAddress!.isNotEmpty)
+                    ? att.locationAddress!
+                    : (e.manualAddress.trim().isNotEmpty ? e.manualAddress.trim() : null);
 
           validEvidence.add(<String, dynamic>{
             'requirement_id': reqId,
@@ -1858,8 +1893,6 @@ class CertificationApplicationModel {
             'source': 'upload',
             'site_type': att.siteType ?? e.siteType,
             'is_supporting_material': e.isSupportingMaterial,
-            'latitude': effectiveLat,
-            'longitude': effectiveLng,
             if (att.capturedAt != null) 'captured_at': att.capturedAt,
             'location_address': ?effectiveAddr,
           });
@@ -1877,17 +1910,22 @@ class CertificationApplicationModel {
       'address': address,
       if (countryId != null) 'country_id': countryId,
       'country': country,
+      'country_text': country,
       if (regionId != null) 'region_id': regionId,
       'region': regionState,
+      'region_text': regionState,
       if (cityId != null) 'city_id': cityId,
       'city': city,
+      'city_text': city,
+      if (area.isNotEmpty) ...{
+        'area': area,
+        'area_text': area,
+      },
       if (pincode.isNotEmpty) ...{
         'pincode': pincode,
         'postal_code': pincode,
         'zip_code': pincode,
       },
-      if (latitude != null) 'latitude': latitude,
-      if (longitude != null) 'longitude': longitude,
       'contact_person': contactPerson,
       'contact_phone': contactPhone,
       'contact_email': contactEmail,
@@ -1975,6 +2013,12 @@ class CertificationApplicationModel {
       }
       if (inst['city_id'] != null) {
         cityId = int.tryParse(inst['city_id'].toString()) ?? cityId;
+      }
+      if ((inst['area_text'] ?? inst['area']) != null && (inst['area_text'] ?? inst['area']).toString().isNotEmpty) {
+        area = (inst['area_text'] ?? inst['area']).toString();
+      }
+      if (inst['country_code'] != null && inst['country_code'].toString().isNotEmpty) {
+        countryCode = inst['country_code'].toString();
       }
       if (inst['pincode'] != null && inst['pincode'].toString().isNotEmpty) {
         pincode = inst['pincode'].toString();
@@ -2576,6 +2620,7 @@ class CertificationInstitution {
   final String region;
   final int? cityId;
   final String city;
+  final String area;
   final String pincode;
   final String contactPerson;
   final String contactEmail;
@@ -2592,6 +2637,7 @@ class CertificationInstitution {
     required this.region,
     this.cityId,
     required this.city,
+    this.area = '',
     this.pincode = '',
     required this.contactPerson,
     required this.contactEmail,
@@ -2610,6 +2656,7 @@ class CertificationInstitution {
       region: (json['region'] ?? json['region_text'] ?? json['region_state'] ?? json['state'] ?? '').toString(),
       cityId: json['city_id'] is int ? json['city_id'] as int : int.tryParse(json['city_id']?.toString() ?? ''),
       city: (json['city'] ?? json['city_text'] ?? '').toString(),
+      area: (json['area_text'] ?? json['area'] ?? '').toString(),
       pincode: json['pincode']?.toString() ??
           json['postal_code']?.toString() ??
           json['zip_code']?.toString() ??
@@ -2631,6 +2678,10 @@ class CertificationInstitution {
     'region': region,
     'city_id': cityId,
     'city': city,
+    if (area.isNotEmpty) ...{
+      'area': area,
+      'area_text': area,
+    },
     if (pincode.isNotEmpty) ...{
       'pincode': pincode,
       'postal_code': pincode,

@@ -260,6 +260,7 @@ class Step7ReviewSubmit extends StatelessWidget {
                           Expanded(
                             child: Text(
                               [
+                                if (model.area.isNotEmpty) model.area,
                                 if (model.city.isNotEmpty) model.city,
                                 if (model.regionState.isNotEmpty) model.regionState,
                                 if (model.pincode.isNotEmpty) model.pincode,
@@ -368,6 +369,7 @@ class Step7ReviewSubmit extends StatelessWidget {
             _buildReviewRow('Country', model.country.isNotEmpty ? model.country : '—'),
             if (model.regionState.isNotEmpty) _buildReviewRow('Region / State', model.regionState),
             _buildReviewRow('City', model.city.isNotEmpty ? model.city : '—'),
+            if (model.area.isNotEmpty) _buildReviewRow('Area', model.area),
             if (model.pincode.isNotEmpty) _buildReviewRow('Pincode / Postal Code', model.pincode),
             _buildReviewRow(
               'Venue',

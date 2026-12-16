@@ -602,27 +602,28 @@ class CertificationService {
         }
         if (model.city.isNotEmpty) {
           body['city'] = model.city;
+          body['city_text'] = model.city;
+        }
+        if (model.area.isNotEmpty) {
+          body['area'] = model.area;
+          body['area_text'] = model.area;
         }
         if (model.pincode.isNotEmpty) {
           body['pincode'] = model.pincode;
           body['postal_code'] = model.pincode;
           body['zip_code'] = model.pincode;
         }
-        if (model.latitude != null) {
-          body['latitude'] = model.latitude;
-        }
-        if (model.longitude != null) {
-          body['longitude'] = model.longitude;
-        }
 
         if (model.country.isNotEmpty) {
           body['country'] = model.country;
+          body['country_text'] = model.country;
         }
         if (model.countryId != null) {
           body['country_id'] = model.countryId;
         }
         if (model.regionState.isNotEmpty) {
           body['region'] = model.regionState;
+          body['region_text'] = model.regionState;
         }
         if (model.regionId != null) {
           body['region_id'] = model.regionId;
@@ -752,8 +753,6 @@ class CertificationService {
                 final effectiveAddr = (att.locationAddress != null && att.locationAddress!.isNotEmpty)
                     ? att.locationAddress!
                     : (e.manualAddress.trim().isNotEmpty ? e.manualAddress.trim() : null);
-                final effectiveLat = att.latitude ?? e.manualLatitude;
-                final effectiveLng = att.longitude ?? e.manualLongitude;
 
                 renewalEvidence.add(<String, dynamic>{
                   'requirement_id': reqId,
@@ -767,8 +766,6 @@ class CertificationService {
                   'source': 'upload',
                   'site_type': att.siteType ?? e.siteType,
                   'is_supporting_material': e.isSupportingMaterial,
-                  'latitude': effectiveLat,
-                  'longitude': effectiveLng,
                   if (att.capturedAt != null) 'captured_at': att.capturedAt,
                   'location_address': ?effectiveAddr,
                 });

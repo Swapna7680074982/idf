@@ -9,13 +9,12 @@ import '../../../data/countries_data.dart';
 import '../../../models/meta_models.dart';
 import '../../../services/api_client.dart';
 import '../../../services/certification_service.dart';
-import '../../../services/location_photo_service.dart';
 import '../../../widgets/country_phone_input_field.dart';
+import '../../../widgets/meta_location_fields.dart';
 import '../../../core/validators.dart';
 import '../../certification/certification_wizard_screen.dart';
 import '../../certification/widgets/dynamic_question_tile.dart';
 import '../../certification/widgets/evidence_upload_tile.dart';
-import '../../certification/widgets/supporting_material_sheet.dart';
 import 'renewal_submitted_screen.dart';
 
 class RenewalWizardScreen extends StatefulWidget {
@@ -823,13 +822,14 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
 
     final addressCtrl = TextEditingController(
         text: _model.address.isNotEmpty ? _model.address : widget.certificate.address);
-    final pincodeCtrl = TextEditingController(
-        text: _model.pincode.isNotEmpty ? _model.pincode : widget.certificate.pincode);
-    Timer? sheetGeocodeDebounce;
-    bool isResolvingSheetLoc = false;
-    bool isDetectingSheetLoc = false;
-    double? detectedLat = _model.latitude;
-    double? detectedLng = _model.longitude;
+    MetaLocationValue sheetLocation = MetaLocationValue(
+      country: _model.country,
+      countryCode: _model.countryCode,
+      region: _model.regionState,
+      city: _model.city,
+      area: _model.area,
+      pincode: _model.pincode.isNotEmpty ? _model.pincode : widget.certificate.pincode,
+    );
 
     showModalBottomSheet(
       context: context,
@@ -931,70 +931,9 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                   onCountryChanged: (c) => renewalPhoneCountry = c,
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Address / Area',
-                      style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF475569)),
-                    ),
-                    InkWell(
-                      onTap: isDetectingSheetLoc
-                          ? null
-                          : () async {
-                              setSheetState(() => isDetectingSheetLoc = true);
-                              try {
-                                final coords = await LocationPhotoService.getCurrentLocation();
-                                final place = await LocationPhotoService.reverseGeocodePlace(
-                                  coords.latitude,
-                                  coords.longitude,
-                                );
-                                if (ctx.mounted && place != null) {
-                                  final areaText = place.area.isNotEmpty
-                                      ? place.area
-                                      : (place.city.isNotEmpty ? place.city : place.formattedAddress);
-                                  setSheetState(() {
-                                    detectedLat = place.latitude;
-                                    detectedLng = place.longitude;
-                                    if (areaText.isNotEmpty) {
-                                      addressCtrl.text = areaText;
-                                    }
-                                    if (place.pincode.isNotEmpty) {
-                                      pincodeCtrl.text = place.pincode;
-                                    }
-                                  });
-                                }
-                              } catch (_) {
-                              } finally {
-                                if (ctx.mounted) {
-                                  setSheetState(() => isDetectingSheetLoc = false);
-                                }
-                              }
-                            },
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isDetectingSheetLoc)
-                            const SizedBox(
-                              width: 12,
-                              height: 12,
-                              child: CircularProgressIndicator(strokeWidth: 1.6, color: AppColors.primaryBlue),
-                            )
-                          else
-                            const Icon(Icons.my_location_rounded, size: 13, color: AppColors.primaryBlue),
-                          const SizedBox(width: 4),
-                          Text(
-                            isDetectingSheetLoc ? 'Detecting...' : 'Use Current Location',
-                            style: GoogleFonts.inter(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.primaryBlue,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                Text(
+                  'Address',
+                  style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF475569)),
                 ),
                 const SizedBox(height: 4),
                 TextField(
@@ -1002,87 +941,25 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                   textCapitalization: TextCapitalization.sentences,
                   inputFormatters: const [CapitalizeFirstLetterFormatter(words: false)],
                   textInputAction: TextInputAction.next,
-                  onChanged: (val) {
-                    sheetGeocodeDebounce?.cancel();
-                    if (val.trim().length < 3) return;
-                    sheetGeocodeDebounce = Timer(
-                      const Duration(milliseconds: 700),
-                      () async {
-                        if (!ctx.mounted) return;
-                        setSheetState(() => isResolvingSheetLoc = true);
-                        try {
-                          final place = await LocationPhotoService.geocodeFromAddressFields(
-                            address: val.trim(),
-                            city: _model.city,
-                            state: _model.regionState,
-                            country: _model.country,
-                          );
-                          if (!ctx.mounted) return;
-                          setSheetState(() {
-                            isResolvingSheetLoc = false;
-                            if (place != null) {
-                              detectedLat = place.latitude;
-                              detectedLng = place.longitude;
-                              if (place.pincode.isNotEmpty) {
-                                pincodeCtrl.text = place.pincode;
-                              }
-                            }
-                          });
-                        } catch (_) {
-                          if (ctx.mounted) {
-                            setSheetState(() => isResolvingSheetLoc = false);
-                          }
-                        }
-                      },
-                    );
-                  },
                   decoration: InputDecoration(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
                   ),
                 ),
-                if (isResolvingSheetLoc) ...[
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(strokeWidth: 1.6, color: AppColors.primaryBlue),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Looking up pincode from address...',
-                        style: GoogleFonts.inter(fontSize: 11, color: const Color(0xFF64748B)),
-                      ),
-                    ],
-                  ),
-                ],
                 const SizedBox(height: 12),
-                Text(
-                  'Pincode / Postal Code',
-                  style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF475569)),
+                MetaLocationSection(
+                  initialCountry: sheetLocation.country,
+                  initialCountryCode: sheetLocation.countryCode,
+                  initialRegion: sheetLocation.region,
+                  initialCity: sheetLocation.city,
+                  initialArea: sheetLocation.area,
+                  initialPincode: sheetLocation.pincode,
+                  requireRegion: false,
+                  requireCity: false,
+                  requireArea: false,
+                  requirePincode: false,
+                  onChanged: (val) => sheetLocation = val,
                 ),
-                const SizedBox(height: 4),
-                TextField(
-                  controller: pincodeCtrl,
-                  textInputAction: TextInputAction.done,
-                  decoration: InputDecoration(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                  ),
-                ),
-                if (detectedLat != null && detectedLng != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '📍 Lat ${detectedLat!.toStringAsFixed(6)}°, Long ${detectedLng!.toStringAsFixed(6)}°',
-                    style: GoogleFonts.inter(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF15803D),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
@@ -1113,9 +990,12 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                         final digits = phoneCtrl.text.trim();
                         _model.contactPhone = digits.isNotEmpty ? '${renewalPhoneCountry.phoneCode} $digits' : '';
                         _model.address = addressCtrl.text.trim();
-                        _model.pincode = pincodeCtrl.text.trim();
-                        if (detectedLat != null) _model.latitude = detectedLat;
-                        if (detectedLng != null) _model.longitude = detectedLng;
+                        _model.country = sheetLocation.country.trim();
+                        _model.countryCode = sheetLocation.countryCode.trim();
+                        _model.regionState = sheetLocation.region.trim();
+                        _model.city = sheetLocation.city.trim();
+                        _model.area = sheetLocation.area.trim();
+                        _model.pincode = sheetLocation.pincode.trim();
                       });
                       Navigator.pop(ctx);
                     },
@@ -1467,11 +1347,11 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                 const SizedBox(height: 8),
                 _buildDetailRow('Address', _model.address),
               ],
-              if (_model.city.isNotEmpty || _model.regionState.isNotEmpty || _model.country.isNotEmpty) ...[
+              if (_model.area.isNotEmpty || _model.city.isNotEmpty || _model.regionState.isNotEmpty || _model.country.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 _buildDetailRow(
                   'Location',
-                  [_model.city, _model.regionState, _model.country].where((s) => s.isNotEmpty).join(', '),
+                  [_model.area, _model.city, _model.regionState, _model.country].where((s) => s.isNotEmpty).join(', '),
                 ),
               ],
               if (_model.pincode.isNotEmpty) ...[
@@ -1809,9 +1689,25 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
 
   // Step 4: Supporting Documents
   Widget _buildStep4SupportingDocuments() {
-    final supportingItems = _model.evidenceItems
+    var supportingItems = _model.evidenceItems
         .where((e) => e.isSupportingMaterial)
         .toList();
+    if (supportingItems.isEmpty) {
+      _model.evidenceItems.add(
+        EvidenceItem(
+          id: 'supporting_${DateTime.now().millisecondsSinceEpoch}',
+          title: 'Supporting Document 1',
+          description: '',
+          evidenceKind: 'either',
+          willUpload: true,
+          isSupportingMaterial: true,
+          siteType: 'on_site',
+        ),
+      );
+      supportingItems = _model.evidenceItems
+          .where((e) => e.isSupportingMaterial)
+          .toList();
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1830,9 +1726,9 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Add at least one supporting document or photo. Choose "On Site" to stamp GPS location onto photos, or "Non On Site" to enter a required address and Lat/Long.',
+                  'Upload at least one photo or document. Choose "On Site" to add your current address onto photos, or "Non On Site" to search and enter an address.',
                   style: GoogleFonts.inter(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     color: const Color(0xFF1D4ED8),
                     height: 1.35,
                   ),
@@ -1843,97 +1739,39 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
         ),
         const SizedBox(height: 14),
 
-        if (supportingItems.isEmpty)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
-            decoration: BoxDecoration(
-              color: _supportingValidationAttempted
-                  ? const Color(0xFFFEF2F2)
-                  : Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: _supportingValidationAttempted
-                    ? const Color(0xFFFCA5A5)
-                    : const Color(0xFFE2E8F0),
-              ),
-            ),
-            child: Column(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: _supportingValidationAttempted
-                        ? const Color(0xFFFEE2E2)
-                        : const Color(0xFFE0F2FE),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.note_add_outlined,
-                    color: _supportingValidationAttempted
-                        ? const Color(0xFFDC2626)
-                        : AppColors.primaryBlue,
-                    size: 21,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'At least 1 supporting document required',
-                  style: GoogleFonts.inter(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: _supportingValidationAttempted
-                        ? const Color(0xFF991B1B)
-                        : const Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Please add and upload at least one supporting document and choose On Site or Non On Site.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: _supportingValidationAttempted
-                        ? const Color(0xFFB91C1C)
-                        : const Color(0xFF64748B),
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          ...supportingItems.map(
-            (item) => EvidenceUploadTile(
-              item: item,
-              showValidationErrors: _supportingValidationAttempted,
-              onUpdated: () => setState(() {}),
-              onRemove: () {
-                setState(() {
-                  _model.evidenceItems.remove(item);
-                });
-              },
-            ),
+        ...supportingItems.map(
+          (item) => EvidenceUploadTile(
+            item: item,
+            showValidationErrors: _supportingValidationAttempted,
+            onUpdated: () => setState(() {}),
+            onRemove: supportingItems.length > 1
+                ? () {
+                    setState(() {
+                      _model.evidenceItems.remove(item);
+                    });
+                  }
+                : null,
           ),
+        ),
 
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: () async {
-              final suppCount = _model.evidenceItems
-                  .where((e) => e.isSupportingMaterial)
-                  .length;
-              final newItem = await showAddSupportingMaterialSheet(
-                context,
-                nextIndex: suppCount + 1,
-              );
-              if (newItem != null && mounted) {
-                setState(() {
-                  _model.evidenceItems.add(newItem);
-                });
-              }
+            onPressed: () {
+              final nextNum = supportingItems.length + 1;
+              setState(() {
+                _model.evidenceItems.add(
+                  EvidenceItem(
+                    id: 'supporting_${DateTime.now().millisecondsSinceEpoch}',
+                    title: 'Supporting Document $nextNum',
+                    description: '',
+                    evidenceKind: 'either',
+                    willUpload: true,
+                    isSupportingMaterial: true,
+                    siteType: 'on_site',
+                  ),
+                );
+              });
             },
             icon: const Icon(
               Icons.add_circle_outline_rounded,
@@ -1941,9 +1779,7 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
               color: AppColors.primaryBlue,
             ),
             label: Text(
-              supportingItems.isEmpty
-                  ? 'Add Supporting Document'
-                  : 'Add Another Supporting Document',
+              'Add Another Document',
               style: GoogleFonts.inter(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -1975,6 +1811,11 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
               final supportingList = _model.evidenceItems
                   .where((e) => e.isSupportingMaterial)
                   .toList();
+              for (var i = 0; i < supportingList.length; i++) {
+                if (supportingList[i].title.trim().isEmpty) {
+                  supportingList[i].title = 'Supporting Document ${i + 1}';
+                }
+              }
               if (supportingList.isEmpty ||
                   !supportingList.any((e) => e.willUpload && e.hasAttachments)) {
                 setState(() => _supportingValidationAttempted = true);
@@ -2011,9 +1852,7 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                 return e.isSupportingMaterial &&
                     e.willUpload &&
                     e.siteType == 'non_on_site' &&
-                    (e.manualAddress.trim().isEmpty ||
-                        e.manualLatitude == null ||
-                        e.manualLongitude == null);
+                    e.manualAddress.trim().isEmpty;
               }).toList();
               if (missingNonOnSiteLocation.isNotEmpty) {
                 setState(() => _supportingValidationAttempted = true);
@@ -2021,8 +1860,8 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                   SnackBar(
                     content: Text(
                       missingNonOnSiteLocation.length == 1
-                          ? 'Please enter an address and capture Lat/Long for "${missingNonOnSiteLocation.first.title}".'
-                          : 'Please enter addresses and capture Lat/Long for all Non On Site supporting documents.',
+                          ? 'Please enter an address for "${missingNonOnSiteLocation.first.title}".'
+                          : 'Please enter an address for all Non On Site supporting documents.',
                     ),
                     backgroundColor: const Color(0xFFEF4444),
                     behavior: SnackBarBehavior.floating,
@@ -2212,11 +2051,11 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
                 const SizedBox(height: 6),
                 _buildDetailItem('Address', _model.address),
               ],
-              if (_model.city.isNotEmpty || _model.regionState.isNotEmpty || _model.country.isNotEmpty) ...[
+              if (_model.area.isNotEmpty || _model.city.isNotEmpty || _model.regionState.isNotEmpty || _model.country.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 _buildDetailItem(
                   'Location',
-                  [_model.city, _model.regionState, _model.country].where((s) => s.isNotEmpty).join(', '),
+                  [_model.area, _model.city, _model.regionState, _model.country].where((s) => s.isNotEmpty).join(', '),
                 ),
               ],
               if (_model.pincode.isNotEmpty) ...[

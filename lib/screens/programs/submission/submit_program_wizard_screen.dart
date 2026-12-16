@@ -196,13 +196,11 @@ class _SubmitProgramWizardScreenState extends State<SubmitProgramWizardScreen> {
           organizationType: _submissionModel.organizationType,
           about: fullDesc,
           venue: _submissionModel.venueAddress,
-          countryId: _submissionModel.countryId ?? 1,
           cityText: _submissionModel.city,
           countryText: _submissionModel.country,
           regionText: _submissionModel.regionState,
+          areaText: _submissionModel.area,
           pincode: _submissionModel.pincode,
-          latitude: _submissionModel.latitude,
-          longitude: _submissionModel.longitude,
           startDate: startDateStr,
           endDate: endDateStr,
           contactPerson: _submissionModel.contactPerson,
@@ -242,13 +240,11 @@ class _SubmitProgramWizardScreenState extends State<SubmitProgramWizardScreen> {
           organizationType: _submissionModel.organizationType,
           about: fullDesc,
           venue: _submissionModel.venueAddress,
-          countryId: _submissionModel.countryId ?? 1,
           cityText: _submissionModel.city,
           countryText: _submissionModel.country,
           regionText: _submissionModel.regionState,
+          areaText: _submissionModel.area,
           pincode: _submissionModel.pincode,
-          latitude: _submissionModel.latitude,
-          longitude: _submissionModel.longitude,
           startDate: startDateStr,
           endDate: endDateStr,
           contactPerson: _submissionModel.contactPerson,
@@ -295,7 +291,7 @@ class _SubmitProgramWizardScreenState extends State<SubmitProgramWizardScreen> {
         _submissionModel.status = 'Submitted';
       }
 
-      final loc = [_submissionModel.city, _submissionModel.country]
+      final loc = [_submissionModel.area, _submissionModel.city, _submissionModel.country]
           .where((s) => s.trim().isNotEmpty)
           .join(', ');
 
@@ -315,7 +311,10 @@ class _SubmitProgramWizardScreenState extends State<SubmitProgramWizardScreen> {
         venue: _submissionModel.venueAddress,
         location: loc,
         country: _submissionModel.country,
+        region: _submissionModel.regionState,
         city: _submissionModel.city,
+        area: _submissionModel.area,
+        pincode: _submissionModel.pincode,
         startDate: startDateStr,
         endDate: endDateStr,
         description: fullDesc,

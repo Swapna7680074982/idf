@@ -737,7 +737,10 @@ class _ProgramDetailsScreenState extends State<ProgramDetailsScreen> {
                               emoji: '📍',
                               label: 'VENUE',
                               value: activeProgram.venue.isNotEmpty
-                                  ? activeProgram.venue
+                                  ? (activeProgram.area.isNotEmpty &&
+                                          !activeProgram.venue.toLowerCase().contains(activeProgram.area.toLowerCase())
+                                      ? '${activeProgram.venue}, ${activeProgram.area}'
+                                      : activeProgram.venue)
                                   : activeProgram.location,
                             ),
                             const Divider(height: 18, color: AppColors.border),

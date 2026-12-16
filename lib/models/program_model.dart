@@ -117,7 +117,10 @@ class ProgramModel {
   final String venue;
   final String location;
   final String country;
+  final String region;
   final String city;
+  final String area;
+  final String pincode;
   final String startDate;
   final String endDate;
   final String description;
@@ -150,7 +153,10 @@ class ProgramModel {
     required this.venue,
     required this.location,
     required this.country,
+    this.region = '',
     required this.city,
+    this.area = '',
+    this.pincode = '',
     required this.startDate,
     required this.endDate,
     required this.description,
@@ -184,7 +190,10 @@ class ProgramModel {
     String? venue,
     String? location,
     String? country,
+    String? region,
     String? city,
+    String? area,
+    String? pincode,
     String? startDate,
     String? endDate,
     String? description,
@@ -217,7 +226,10 @@ class ProgramModel {
       venue: venue ?? this.venue,
       location: location ?? this.location,
       country: country ?? this.country,
+      region: region ?? this.region,
       city: city ?? this.city,
+      area: area ?? this.area,
+      pincode: pincode ?? this.pincode,
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
       description: description ?? this.description,
@@ -279,11 +291,50 @@ class ProgramModel {
         json['is_organizer'] == true ||
         json['is_organizer'] == '1' ||
         isSubmittedOrDraft;
-    final city = (eventDetails['city'] ?? json['city_text'] ?? json['city'] ?? '').toString();
-    final country = (eventDetails['country'] ?? json['country_text'] ?? json['country'] ?? '').toString();
-    final location = [city, country].where((s) => s.isNotEmpty).join(', ');
+    final locMap = json['location'] is Map<String, dynamic>
+        ? json['location'] as Map<String, dynamic>
+        : (json['location'] is Map
+            ? Map<String, dynamic>.from(json['location'] as Map)
+            : <String, dynamic>{});
+    final area = (eventDetails['area_text'] ??
+            eventDetails['area'] ??
+            locMap['area_text'] ??
+            locMap['area'] ??
+            json['area_text'] ??
+            json['area'] ??
+            '')
+        .toString()
+        .trim();
+    final city = (eventDetails['city'] ??
+            locMap['city'] ??
+            json['city_text'] ??
+            json['city'] ??
+            '')
+        .toString()
+        .trim();
+    final region = (eventDetails['region'] ??
+            locMap['region'] ??
+            json['region_text'] ??
+            json['region'] ??
+            '')
+        .toString()
+        .trim();
+    final country = (eventDetails['country'] ??
+            locMap['country'] ??
+            json['country_text'] ??
+            json['country'] ??
+            '')
+        .toString()
+        .trim();
+    final pincode = (eventDetails['pincode'] ??
+            locMap['pincode'] ??
+            json['pincode'] ??
+            '')
+        .toString()
+        .trim();
+    final location = [area, city, country].where((s) => s.isNotEmpty).join(', ');
     final organizer = (eventDetails['organizer'] ?? json['organizer_name'] ?? json['organization_entity_name'] ?? (isOrg ? 'You (Organizer)' : '')).toString();
-    final venue = (eventDetails['venue'] ?? json['venue'] ?? location).toString();
+    final venue = (eventDetails['venue'] ?? locMap['venue'] ?? json['venue'] ?? location).toString();
     final startDate = (eventDetails['start_date'] ?? json['start_date'] ?? '').toString();
     final endDate = (eventDetails['end_date'] ?? json['end_date'] ?? startDate).toString();
     final statusStr = (json['event_status'] ?? '').toString();
@@ -340,7 +391,10 @@ class ProgramModel {
       venue: venue.isNotEmpty ? venue : location,
       location: location.isNotEmpty ? location : venue,
       country: country,
+      region: region,
       city: city,
+      area: area,
+      pincode: pincode,
       startDate: startDate,
       endDate: endDate,
       description: (json['about'] ?? json['description'] ?? json['program_description'] ?? '').toString(),
@@ -388,9 +442,12 @@ class ProgramModel {
         type = ProgramType.activityDrive;
       }
 
-      final city = apiItem.cityText?.toString() ?? '';
-      final country = apiItem.countryText?.toString() ?? '';
-      final location = [city, country].where((s) => s.isNotEmpty).join(', ');
+      final area = apiItem.areaText?.toString().trim() ?? '';
+      final city = apiItem.cityText?.toString().trim() ?? '';
+      final region = apiItem.regionText?.toString().trim() ?? '';
+      final country = apiItem.countryText?.toString().trim() ?? '';
+      final pincode = apiItem.pincode?.toString().trim() ?? '';
+      final location = [area, city, country].where((s) => s.isNotEmpty).join(', ');
 
       return ProgramModel(
         id: apiItem.id.toString(),
@@ -406,7 +463,10 @@ class ProgramModel {
         venue: location,
         location: location,
         country: country,
+        region: region,
         city: city,
+        area: area,
+        pincode: pincode,
         startDate: apiItem.startDate ?? '',
         endDate: apiItem.endDate ?? apiItem.startDate ?? '',
         description: '',
@@ -458,9 +518,12 @@ class ProgramModel {
         type = ProgramType.activityDrive;
       }
 
-      final city = apiItem.cityText?.toString() ?? '';
-      final country = apiItem.countryText?.toString() ?? '';
-      final location = [city, country].where((s) => s.isNotEmpty).join(', ');
+      final area = apiItem.areaText?.toString().trim() ?? '';
+      final city = apiItem.cityText?.toString().trim() ?? '';
+      final region = apiItem.regionText?.toString().trim() ?? '';
+      final country = apiItem.countryText?.toString().trim() ?? '';
+      final pincode = apiItem.pincode?.toString().trim() ?? '';
+      final location = [area, city, country].where((s) => s.isNotEmpty).join(', ');
 
       return ProgramModel(
         id: apiItem.id.toString(),
@@ -476,7 +539,10 @@ class ProgramModel {
         venue: location,
         location: location,
         country: country,
+        region: region,
         city: city,
+        area: area,
+        pincode: pincode,
         startDate: apiItem.startDate ?? '',
         endDate: apiItem.endDate ?? apiItem.startDate ?? '',
         description: '',
