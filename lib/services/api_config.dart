@@ -1,7 +1,7 @@
 class ApiConfig {
   /// Base API URL set to user's server IP
   static String baseUrl = 'https://apps.hhclservices.com/mdrf_staging';
-  //static String baseUrl = 'http://192.168.215.179:4000';
+  //static String baseUrl = 'http://192.168.212.77:5813';
   /// Helper to safely resolve media & file URLs whether relative or absolute
   static String resolveMediaUrl(String? path) {
     return resolveImageUrl(path) ?? '';
@@ -73,8 +73,11 @@ class ApiConfig {
   static String get certificationCategories => '$baseUrl/api/certification/categories';
   static String get certificationCategoryConfig => '$baseUrl/api/certification/categories/config';
   static String get certificationApplications => '$baseUrl/api/certification/applications';
+  static String get certificationApplicationsV1 => '$baseUrl/api/v1/certification/applications';
   static String get certificationApplicationsSubmitFull => '$baseUrl/api/certification/applications/submit-full';
+  static String get certificationApplicationsSubmitFullV1 => '$baseUrl/api/v1/certification/applications/submit-full';
   static String get certificationApplicationsSubmit => '$baseUrl/api/certification/applications/submit';
+  static String get certificationApplicationsSubmitV1 => '$baseUrl/api/v1/certification/applications/submit';
   static String get applicationsCertificates => '$baseUrl/api/applications/certificates';
   static String certificationApplication(dynamic id) => '$baseUrl/api/certification/applications/$id';
   static String certificationApplicationSubmit(dynamic id) => '$baseUrl/api/certification/applications/$id/submit';

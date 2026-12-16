@@ -261,7 +261,6 @@ class Step8Review extends StatelessWidget {
                           ...model.evidenceItems
                               .where((e) => !e.isSupportingMaterial && e.willUpload && e.hasAttachments)
                               .map((ev) {
-                            final isOnSite = ev.siteType == 'on_site';
                             return Padding(
                               padding: const EdgeInsets.symmetric(vertical: 4.5),
                               child: Row(
@@ -281,27 +280,6 @@ class Step8Review extends StatelessWidget {
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
                                         color: const Color(0xFF1E293B),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 7, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: isOnSite
-                                          ? const Color(0xFFDCFCE7)
-                                          : const Color(0xFFF1F5F9),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      ev.siteTypeLabel,
-                                      style: GoogleFonts.inter(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: isOnSite
-                                            ? const Color(0xFF15803D)
-                                            : const Color(0xFF475569),
                                       ),
                                     ),
                                   ),

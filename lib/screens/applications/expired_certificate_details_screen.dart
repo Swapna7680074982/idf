@@ -213,6 +213,10 @@ class _ExpiredCertificateDetailsScreenState
                         _buildInfoRow('Address', inst.address)
                       else if (cert.address.isNotEmpty)
                         _buildInfoRow('Address', cert.address),
+                      if (inst != null && inst.area.isNotEmpty && inst.area != '—')
+                        _buildInfoRow('Area', inst.area)
+                      else if (cert.area.isNotEmpty)
+                        _buildInfoRow('Area', cert.area),
                       if (inst != null && (inst.city.isNotEmpty || inst.region.isNotEmpty) && inst.city != '—')
                         _buildInfoRow('Location', [inst.city, inst.region].where((s) => s.isNotEmpty && s != '—').join(', '))
                       else if (cert.city.isNotEmpty)
@@ -257,6 +261,60 @@ class _ExpiredCertificateDetailsScreenState
                   ],
 
 
+
+                  // 3. Supporting Materials (if present from API)
+                  if (detail != null &&
+                      (detail.supportingDocuments.isNotEmpty ||
+                          detail.materials.any((m) => m.isSupportingMaterial))) ...[
+                    _buildSectionCard(
+                      title: 'Supporting Materials',
+                      children: (detail.supportingDocuments.isNotEmpty
+                              ? detail.supportingDocuments
+                              : detail.materials
+                                  .where((m) => m.isSupportingMaterial)
+                                  .toList())
+                          .map((mat) {
+                        final label = mat.title.isNotEmpty ? mat.title : mat.name;
+                        final siteLabel = mat.siteType == 'non_on_site'
+                            ? 'Non On Site'
+                            : (mat.siteType == 'on_site' ? 'On Site' : '');
+                        final sub = [
+                          if (mat.name.isNotEmpty && mat.name != label) mat.name,
+                          if (siteLabel.isNotEmpty) siteLabel,
+                          if (mat.locationAddress != null &&
+                              mat.locationAddress!.isNotEmpty)
+                            mat.locationAddress!,
+                        ].join(' • ');
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label,
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              if (sub.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  sub,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11.5,
+                                    color: const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
 
                   // 4. Application Timeline (Only real stages if present from API)
                   if (detail != null && detail.timeline.isNotEmpty) ...[

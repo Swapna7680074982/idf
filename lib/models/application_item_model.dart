@@ -661,6 +661,15 @@ class CertificateApplicationItem {
             detailsMap?['city_name'] ??
             '')
         .toString();
+    final rawArea = (json['area_text'] ??
+            json['area'] ??
+            instMap?['area_text'] ??
+            instMap?['area'] ??
+            detailsMap?['area_text'] ??
+            detailsMap?['area'] ??
+            '')
+        .toString()
+        .trim();
     final dynamic rawCityId = json['city_id'] ??
         instMap?['city_id'] ??
         detailsMap?['city_id'];
@@ -713,6 +722,7 @@ class CertificateApplicationItem {
       countryId: parsedCountryId,
       city: rawCity,
       cityId: parsedCityId,
+      area: rawArea,
       pincode: rawPincode,
       rawJson: json,
     );

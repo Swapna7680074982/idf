@@ -124,40 +124,32 @@ class CertificationService {
     // 2. Build the unified submission JSON payload
     final body = model.toSubmissionJson();
 
-    // 3. Try Primary Endpoint: POST /api/certification/applications/submit-full
-    try {
-      final response = await ApiClient.post(
-        ApiConfig.certificationApplicationsSubmitFull,
-        body: body,
-      );
-      if (response is Map<String, dynamic>) {
-        return response;
-      }
-    } catch (e) {
-      debugPrint('⚠️ Unified /submit-full notice: $e. Trying /submit...');
+    // 3. Try Primary Endpoint: POST /api/v1/certification/applications/submit-full
+    //    (falling back only on 404 to legacy routes; never swallow 422 validation errors)
+    final targetId = model.id ?? model.categoryId ?? 1;
+    final submitUrls = <String>[
+      ApiConfig.certificationApplicationsSubmitFullV1,
+      ApiConfig.certificationApplicationsSubmitFull,
+      ApiConfig.certificationApplicationsSubmitV1,
+      ApiConfig.certificationApplicationsSubmit,
+      ApiConfig.certificationApplicationSubmit(targetId),
+    ];
+
+    for (var i = 0; i < submitUrls.length; i++) {
       try {
         final response = await ApiClient.post(
-          ApiConfig.certificationApplicationsSubmit,
+          submitUrls[i],
           body: body,
         );
         if (response is Map<String, dynamic>) {
           return response;
         }
-      } catch (e2) {
-        debugPrint('⚠️ Unified /submit notice: $e2. Trying /applications/{id}/submit...');
-        // 4. Try supported route: POST /api/certification/applications/{category_id_or_id}/submit
-        final targetId = model.id ?? model.categoryId ?? 1;
-        try {
-          final altRes = await ApiClient.post(
-            ApiConfig.certificationApplicationSubmit(targetId),
-            body: body,
-          );
-          if (altRes is Map<String, dynamic>) {
-            return altRes;
-          }
-        } catch (_) {
+      } on ApiException catch (e) {
+        final isLast = i == submitUrls.length - 1;
+        if (e.statusCode != 404 || isLast) {
           rethrow;
         }
+        debugPrint('⚠️ Submit route ${submitUrls[i]} returned 404, trying fallback...');
       }
     }
 
@@ -618,21 +610,13 @@ class CertificationService {
           body['country'] = model.country;
           body['country_text'] = model.country;
         }
-        if (model.countryId != null) {
-          body['country_id'] = model.countryId;
-        }
         if (model.regionState.isNotEmpty) {
           body['region'] = model.regionState;
           body['region_text'] = model.regionState;
         }
-        if (model.regionId != null) {
-          body['region_id'] = model.regionId;
-        }
-        if (model.cityId != null) {
-          body['city_id'] = model.cityId;
-        }
         if (model.categoryId != null) {
           body['category_id'] = model.categoryId;
+          body['institution_category_id'] = model.categoryId;
         }
 
         final effDetails = <String, dynamic>{};
@@ -739,6 +723,7 @@ class CertificationService {
           }
 
           final renewalEvidence = <Map<String, dynamic>>[];
+          final renewalSupporting = <Map<String, dynamic>>[];
           for (final e in model.evidenceItems) {
             final reqId = int.tryParse(e.id) ?? int.tryParse(e.requirementId ?? '1') ?? 1;
             for (final att in e.attachments) {
@@ -750,25 +735,46 @@ class CertificationService {
                   : (effectiveUrl.isNotEmpty ? effectiveUrl.split('/').last : 'evidence_doc');
 
               if (effectiveUrl.isNotEmpty || effectiveName.isNotEmpty) {
-                final effectiveAddr = (att.locationAddress != null && att.locationAddress!.isNotEmpty)
-                    ? att.locationAddress!
-                    : (e.manualAddress.trim().isNotEmpty ? e.manualAddress.trim() : null);
+                final Map<String, dynamic> entry;
+                if (e.isSupportingMaterial) {
+                  final effectiveAddr = (att.locationAddress != null && att.locationAddress!.isNotEmpty)
+                      ? att.locationAddress!
+                      : (e.manualAddress.trim().isNotEmpty ? e.manualAddress.trim() : null);
 
-                renewalEvidence.add(<String, dynamic>{
-                  'requirement_id': reqId,
-                  'title': e.title,
-                  'name': effectiveName,
-                  'file_name': effectiveName,
-                  'url': effectiveUrl,
-                  'file_url': effectiveUrl,
-                  'kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
-                  'evidence_kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
-                  'source': 'upload',
-                  'site_type': att.siteType ?? e.siteType,
-                  'is_supporting_material': e.isSupportingMaterial,
-                  if (att.capturedAt != null) 'captured_at': att.capturedAt,
-                  'location_address': ?effectiveAddr,
-                });
+                  entry = <String, dynamic>{
+                    'requirement_id': reqId,
+                    'title': e.title,
+                    'name': effectiveName,
+                    'file_name': effectiveName,
+                    'url': effectiveUrl,
+                    'file_url': effectiveUrl,
+                    'kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
+                    'evidence_kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
+                    'source': 'upload',
+                    'site_type': att.siteType ?? e.siteType,
+                    'is_supporting_material': true,
+                    if (att.capturedAt != null) 'captured_at': att.capturedAt,
+                    'location_address': ?effectiveAddr,
+                  };
+                } else {
+                  entry = <String, dynamic>{
+                    'requirement_id': reqId,
+                    'title': e.title,
+                    'name': effectiveName,
+                    'file_name': effectiveName,
+                    'url': effectiveUrl,
+                    'file_url': effectiveUrl,
+                    'kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
+                    'evidence_kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
+                    'source': 'upload',
+                    'is_supporting_material': false,
+                  };
+                }
+                if (e.isSupportingMaterial) {
+                  renewalSupporting.add(entry);
+                } else {
+                  renewalEvidence.add(entry);
+                }
               }
             }
           }
@@ -776,6 +782,9 @@ class CertificationService {
           if (renewalEvidence.isNotEmpty) {
             body['materials'] = renewalEvidence;
             body['evidence'] = renewalEvidence;
+          }
+          if (renewalSupporting.isNotEmpty) {
+            body['supporting_material'] = renewalSupporting;
           }
         }
       } else {

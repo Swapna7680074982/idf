@@ -587,7 +587,7 @@ class EvidenceItem {
     }
   }
 
-  bool get shouldStampGps => siteType == 'on_site';
+  bool get shouldStampGps => isSupportingMaterial && siteType == 'on_site';
 
   String get siteTypeLabel =>
       siteType == 'non_on_site' ? 'Non On Site' : 'On Site';
@@ -1258,6 +1258,9 @@ class CertificationApplicationModel {
         if (base.cityId == null && item.cityId != null) {
           base.cityId = item.cityId;
         }
+        if (base.area.isEmpty && item.area.isNotEmpty) {
+          base.area = item.area;
+        }
         if (base.pincode.isEmpty && item.pincode.isNotEmpty) {
           base.pincode = item.pincode;
         }
@@ -1295,6 +1298,7 @@ class CertificationApplicationModel {
       regionId: item.regionId,
       city: item.city,
       cityId: item.cityId,
+      area: item.area,
       pincode: item.pincode,
     );
   }
@@ -1582,21 +1586,48 @@ class CertificationApplicationModel {
       });
     }
 
-    // 2. Evidence / materials / supporting_material lists
+    // 2. Evidence / materials / supporting_material / supporting_documents lists
     final rawEvList = <dynamic>[];
     if (appMap['evidence'] is List) rawEvList.addAll(appMap['evidence'] as List);
     if (appMap['materials'] is List) rawEvList.addAll(appMap['materials'] as List);
     if (appMap['supporting_material'] is List) rawEvList.addAll(appMap['supporting_material'] as List);
+    if (appMap['supporting_documents'] is List) {
+      for (final d in appMap['supporting_documents'] as List) {
+        if (d is Map) {
+          final copy = Map<String, dynamic>.from(d);
+          copy['is_supporting_material'] ??= true;
+          rawEvList.add(copy);
+        }
+      }
+    }
     if (appMap['application'] is Map) {
       final appNested = appMap['application'] as Map;
       if (appNested['materials'] is List) rawEvList.addAll(appNested['materials'] as List);
       if (appNested['evidence'] is List) rawEvList.addAll(appNested['evidence'] as List);
       if (appNested['supporting_material'] is List) rawEvList.addAll(appNested['supporting_material'] as List);
+      if (appNested['supporting_documents'] is List) {
+        for (final d in appNested['supporting_documents'] as List) {
+          if (d is Map) {
+            final copy = Map<String, dynamic>.from(d);
+            copy['is_supporting_material'] ??= true;
+            rawEvList.add(copy);
+          }
+        }
+      }
     }
     if (appMap['data'] is Map) {
       final dataNested = appMap['data'] as Map;
       if (dataNested['materials'] is List) rawEvList.addAll(dataNested['materials'] as List);
       if (dataNested['evidence'] is List) rawEvList.addAll(dataNested['evidence'] as List);
+      if (dataNested['supporting_documents'] is List) {
+        for (final d in dataNested['supporting_documents'] as List) {
+          if (d is Map) {
+            final copy = Map<String, dynamic>.from(d);
+            copy['is_supporting_material'] ??= true;
+            rawEvList.add(copy);
+          }
+        }
+      }
     }
 
     for (final ev in rawEvList) {
@@ -1864,7 +1895,8 @@ class CertificationApplicationModel {
       answersList.add(item);
     });
 
-    final validEvidence = <Map<String, dynamic>>[];
+    final regularEvidenceList = <Map<String, dynamic>>[];
+    final supportingMaterialList = <Map<String, dynamic>>[];
     for (final e in evidenceItems) {
       if (!e.willUpload || !e.hasAttachments) continue;
       final reqId = int.tryParse(e.id) ?? int.tryParse(e.requirementId ?? '1') ?? 1;
@@ -1877,25 +1909,47 @@ class CertificationApplicationModel {
             : (effectiveUrl.isNotEmpty ? effectiveUrl.split('/').last : 'evidence_doc');
 
         if (effectiveUrl.isNotEmpty || effectiveName.isNotEmpty) {
-                final effectiveAddr = (att.locationAddress != null && att.locationAddress!.isNotEmpty)
-                    ? att.locationAddress!
-                    : (e.manualAddress.trim().isNotEmpty ? e.manualAddress.trim() : null);
+          final Map<String, dynamic> entry;
+          if (e.isSupportingMaterial) {
+            final effectiveAddr = (att.locationAddress != null && att.locationAddress!.isNotEmpty)
+                ? att.locationAddress!
+                : (e.manualAddress.trim().isNotEmpty ? e.manualAddress.trim() : null);
 
-          validEvidence.add(<String, dynamic>{
-            'requirement_id': reqId,
-            'title': e.title,
-            'name': effectiveName,
-            'file_name': effectiveName,
-            'url': effectiveUrl,
-            'file_url': effectiveUrl,
-            'kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
-            'evidence_kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
-            'source': 'upload',
-            'site_type': att.siteType ?? e.siteType,
-            'is_supporting_material': e.isSupportingMaterial,
-            if (att.capturedAt != null) 'captured_at': att.capturedAt,
-            'location_address': ?effectiveAddr,
-          });
+            entry = <String, dynamic>{
+              'requirement_id': reqId,
+              'title': e.title,
+              'name': effectiveName,
+              'file_name': effectiveName,
+              'url': effectiveUrl,
+              'file_url': effectiveUrl,
+              'kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
+              'evidence_kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
+              'source': 'upload',
+              'site_type': att.siteType ?? e.siteType,
+              'is_supporting_material': true,
+              if (att.capturedAt != null) 'captured_at': att.capturedAt,
+              'location_address': ?effectiveAddr,
+            };
+          } else {
+            entry = <String, dynamic>{
+              'requirement_id': reqId,
+              'title': e.title,
+              'name': effectiveName,
+              'file_name': effectiveName,
+              'url': effectiveUrl,
+              'file_url': effectiveUrl,
+              'kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
+              'evidence_kind': e.evidenceKind.isNotEmpty ? e.evidenceKind : 'photo',
+              'source': 'upload',
+              'is_supporting_material': false,
+            };
+          }
+
+          if (e.isSupportingMaterial) {
+            supportingMaterialList.add(entry);
+          } else {
+            regularEvidenceList.add(entry);
+          }
         }
       }
     }
@@ -1904,17 +1958,15 @@ class CertificationApplicationModel {
       if (id != null) 'id': id,
       if (applicationId != null && applicationId!.isNotEmpty) 'application_id': applicationId,
       if (applicationNo != null && applicationNo!.isNotEmpty) 'application_no': applicationNo,
+      'institution_category_id': categoryId ?? 1,
       'category_id': categoryId ?? 1,
       'institution_name': institutionName,
       'institution_type': institutionTypeTitle.isNotEmpty ? institutionTypeTitle : 'Workplace / Worksite / Office / Hospital',
       'address': address,
-      if (countryId != null) 'country_id': countryId,
       'country': country,
       'country_text': country,
-      if (regionId != null) 'region_id': regionId,
       'region': regionState,
       'region_text': regionState,
-      if (cityId != null) 'city_id': cityId,
       'city': city,
       'city_text': city,
       if (area.isNotEmpty) ...{
@@ -1932,10 +1984,12 @@ class CertificationApplicationModel {
       'detail_fields': Map<String, dynamic>.from(detailFieldValues),
       'question_answers': qaMap,
       'answers': answersList,
-      'has_evidence': hasEvidenceOption,
-      'evidence': hasEvidenceOption ? validEvidence : <Map<String, dynamic>>[],
-      'materials': hasEvidenceOption ? validEvidence : <Map<String, dynamic>>[],
+      'has_evidence': hasEvidenceOption || supportingMaterialList.isNotEmpty,
+      'evidence': hasEvidenceOption ? regularEvidenceList : <Map<String, dynamic>>[],
+      if (supportingMaterialList.isNotEmpty) 'supporting_material': supportingMaterialList,
+      'materials': hasEvidenceOption ? regularEvidenceList : <Map<String, dynamic>>[],
       'declaration_accepted': declarationAccepted,
+      'submit': true,
     };
   }
 
@@ -2237,7 +2291,10 @@ class CertificationApplicationModel {
           .map((e) => CertificationAiValidationCheck.fromJson(Map<String, dynamic>.from(e)))
           .toList();
     }
-    final rawMaterials = appMap['evidence'] ?? appMap['materials'] ?? appMap['supporting_material'];
+    final rawMaterials = appMap['evidence'] ??
+        appMap['materials'] ??
+        appMap['supporting_material'] ??
+        appMap['supporting_documents'];
     if (rawMaterials is List) {
       materials = rawMaterials
           .whereType<Map>()
@@ -2535,6 +2592,7 @@ class CertificationMaterialItem {
   final double? longitude;
   final String? capturedAt;
   final String? locationAddress;
+  final bool isSupportingMaterial;
   final String aiStatus;
   final String? aiNote;
   final String url;
@@ -2551,6 +2609,7 @@ class CertificationMaterialItem {
     this.longitude,
     this.capturedAt,
     this.locationAddress,
+    this.isSupportingMaterial = false,
     required this.aiStatus,
     this.aiNote,
     required this.url,
@@ -2584,6 +2643,8 @@ class CertificationMaterialItem {
           : double.tryParse(json['longitude']?.toString() ?? ''),
       capturedAt: json['captured_at']?.toString(),
       locationAddress: json['location_address']?.toString(),
+      isSupportingMaterial: json['is_supporting_material'] == true ||
+          json['is_supporting_material'] == 1,
       aiStatus: json['ai_status']?.toString() ?? 'pending',
       aiNote: json['ai_note']?.toString(),
       url: resolvedUrl,
@@ -2602,6 +2663,7 @@ class CertificationMaterialItem {
     'longitude': longitude,
     'captured_at': capturedAt,
     if (locationAddress != null) 'location_address': locationAddress,
+    'is_supporting_material': isSupportingMaterial,
     'ai_status': aiStatus,
     if (aiNote != null) 'ai_note': aiNote,
     'url': url,
@@ -2748,6 +2810,7 @@ class CertificationApplicationDetail {
   final List<CertificationTimelineStage> timeline;
   final List<CertificationAiValidationCheck> aiValidation;
   final List<CertificationMaterialItem> materials;
+  final List<CertificationMaterialItem> supportingDocuments;
   final CertificationScoreSummary? scores;
   final List<CertificationSectionScoreItem> sectionScores;
   final List<CertificationSubmittedAnswerItem> answers;
@@ -2777,6 +2840,7 @@ class CertificationApplicationDetail {
     this.timeline = const [],
     this.aiValidation = const [],
     this.materials = const [],
+    this.supportingDocuments = const [],
     this.scores,
     this.sectionScores = const [],
     this.answers = const [],
@@ -2843,6 +2907,7 @@ class CertificationApplicationDetail {
     List<CertificationTimelineStage>? timeline,
     List<CertificationAiValidationCheck>? aiValidation,
     List<CertificationMaterialItem>? materials,
+    List<CertificationMaterialItem>? supportingDocuments,
     CertificationScoreSummary? scores,
     List<CertificationSectionScoreItem>? sectionScores,
     List<CertificationSubmittedAnswerItem>? answers,
@@ -2872,6 +2937,7 @@ class CertificationApplicationDetail {
       timeline: timeline ?? this.timeline,
       aiValidation: aiValidation ?? this.aiValidation,
       materials: materials ?? this.materials,
+      supportingDocuments: supportingDocuments ?? this.supportingDocuments,
       scores: scores ?? this.scores,
       sectionScores: sectionScores ?? this.sectionScores,
       answers: answers ?? this.answers,
@@ -2898,13 +2964,36 @@ class CertificationApplicationDetail {
           .toList();
     }
 
-    final mRaw = json['materials'] ?? json['supporting_material'] ?? json['evidence'];
-    List<CertificationMaterialItem> mats = [];
+    final List<CertificationMaterialItem> mats = [];
+    final List<CertificationMaterialItem> suppDocs = [];
+    final seenMatKeys = <String>{};
+    void addMatItem(CertificationMaterialItem item) {
+      final key = '${item.id ?? ''}_${item.url}_${item.name}_${item.isSupportingMaterial}';
+      if (seenMatKeys.add(key)) {
+        mats.add(item);
+      }
+      if (item.isSupportingMaterial) {
+        final sKey = '${item.id ?? ''}_${item.url}_${item.name}';
+        if (!suppDocs.any((s) => '${s.id ?? ''}_${s.url}_${s.name}' == sKey)) {
+          suppDocs.add(item);
+        }
+      }
+    }
+
+    final sRaw = json['supporting_documents'];
+    if (sRaw is List) {
+      for (final item in sRaw.whereType<Map>()) {
+        final copy = Map<String, dynamic>.from(item);
+        copy['is_supporting_material'] ??= true;
+        addMatItem(CertificationMaterialItem.fromJson(copy));
+      }
+    }
+
+    final mRaw = json['evidence'] ?? json['materials'] ?? json['supporting_material'];
     if (mRaw is List) {
-      mats = mRaw
-          .whereType<Map>()
-          .map((e) => CertificationMaterialItem.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
+      for (final item in mRaw.whereType<Map>()) {
+        addMatItem(CertificationMaterialItem.fromJson(Map<String, dynamic>.from(item)));
+      }
     }
 
     final evByReq = json['evidence_by_requirement'] ??
@@ -2917,11 +3006,7 @@ class CertificationApplicationDetail {
             if (f is Map) {
               final copy = Map<String, dynamic>.from(f);
               copy['requirement_id'] ??= reqKey;
-              final name = copy['name']?.toString() ?? (copy['file'] is Map ? copy['file']['name']?.toString() : null);
-              final exists = mats.any((m) => m.name == name);
-              if (!exists) {
-                mats.add(CertificationMaterialItem.fromJson(copy));
-              }
+              addMatItem(CertificationMaterialItem.fromJson(copy));
             }
           }
         }
@@ -3016,21 +3101,30 @@ class CertificationApplicationDetail {
       reviewerComment: foundComment,
       adminComment: foundComment,
       aiValidationComment: json['ai_validation_comment']?.toString(),
-      institution: json['institution'] is Map
-          ? CertificationInstitution.fromJson(Map<String, dynamic>.from(json['institution'] as Map))
-          : (json['organization'] is Map
-              ? CertificationInstitution.fromJson(Map<String, dynamic>.from(json['organization'] as Map))
-              : (json['application'] is Map && (json['application'] as Map)['institution'] is Map
-                  ? CertificationInstitution.fromJson(Map<String, dynamic>.from((json['application'] as Map)['institution'] as Map))
-                  : (json['details'] is Map
-                      ? CertificationInstitution.fromJson(Map<String, dynamic>.from(json['details'] as Map))
-                      : null))),
+      institution: () {
+        Map<String, dynamic>? rawInst;
+        if (json['institution'] is Map) {
+          rawInst = Map<String, dynamic>.from(json['institution'] as Map);
+        } else if (json['organization'] is Map) {
+          rawInst = Map<String, dynamic>.from(json['organization'] as Map);
+        } else if (json['application'] is Map && (json['application'] as Map)['institution'] is Map) {
+          rawInst = Map<String, dynamic>.from((json['application'] as Map)['institution'] as Map);
+        } else if (json['details'] is Map) {
+          rawInst = Map<String, dynamic>.from(json['details'] as Map);
+        }
+        if (rawInst == null) return null;
+        if ((rawInst['area_text'] ?? rawInst['area'] ?? '').toString().trim().isEmpty) {
+          rawInst['area'] = (json['area_text'] ?? json['area'] ?? '').toString();
+        }
+        return CertificationInstitution.fromJson(rawInst);
+      }(),
       submissionDetails: json['submission_details'] is Map
           ? CertificationSubmissionDetails.fromJson(Map<String, dynamic>.from(json['submission_details'] as Map))
           : null,
       timeline: stages,
       aiValidation: checks,
       materials: mats,
+      supportingDocuments: suppDocs,
       scores: scores,
       sectionScores: sectionScores,
       answers: answers,

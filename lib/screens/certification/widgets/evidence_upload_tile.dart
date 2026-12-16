@@ -79,7 +79,7 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
     required String fileName,
   }) async {
     final item = widget.item;
-    if (_isImageFile(fileName) && item.shouldStampGps) {
+    if (item.isSupportingMaterial && _isImageFile(fileName) && item.shouldStampGps) {
       if (mounted) {
         setState(() {
           _isStampingLocation = true;
@@ -129,8 +129,8 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
       item.addAttachment(
         filePath: filePath,
         fileName: fileName,
-        siteType: item.siteType,
-        locationAddress: item.manualAddress.trim().isNotEmpty
+        siteType: item.isSupportingMaterial ? item.siteType : null,
+        locationAddress: item.isSupportingMaterial && item.manualAddress.trim().isNotEmpty
             ? item.manualAddress.trim()
             : null,
       );
@@ -841,110 +841,107 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
             ),
 
           if (item.willUpload) ...[
-            const SizedBox(height: 8),
-            // Clear On Site vs Non On Site selector
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Location Type',
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF334155),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildSiteChoiceBox(
-                          label: 'On Site',
-                          subtitle: 'Adds address on photo',
-                          icon: Icons.location_on_rounded,
-                          isSelected: item.siteType == 'on_site',
-                          selectedColor: const Color(0xFF16A34A),
-                          selectedBg: const Color(0xFFF0FDF4),
-                          onTap: () {
-                            if (item.siteType == 'on_site') return;
-                            item.switchSiteType('on_site');
-                            widget.onUpdated();
-                          },
-                        ),
+            if (item.isSupportingMaterial) ...[
+              const SizedBox(height: 8),
+              // On Site vs Non On Site selector (only for Supporting Materials)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Location Type',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF334155),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildSiteChoiceBox(
-                          label: 'Non On Site',
-                          subtitle: 'Enter address manually',
-                          icon: Icons.public_rounded,
-                          isSelected: item.siteType == 'non_on_site',
-                          selectedColor: AppColors.primaryBlue,
-                          selectedBg: const Color(0xFFEFF6FF),
-                          onTap: () {
-                            if (item.siteType == 'non_on_site') return;
-                            item.switchSiteType('non_on_site');
-                            widget.onUpdated();
-                          },
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildSiteChoiceBox(
+                            label: 'On Site',
+                            subtitle: 'Adds address on photo',
+                            icon: Icons.location_on_rounded,
+                            isSelected: item.siteType == 'on_site',
+                            selectedColor: const Color(0xFF16A34A),
+                            selectedBg: const Color(0xFFF0FDF4),
+                            onTap: () {
+                              if (item.siteType == 'on_site') return;
+                              item.switchSiteType('on_site');
+                              widget.onUpdated();
+                            },
+                          ),
                         ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildSiteChoiceBox(
+                            label: 'Non On Site',
+                            subtitle: 'Enter address manually',
+                            icon: Icons.public_rounded,
+                            isSelected: item.siteType == 'non_on_site',
+                            selectedColor: AppColors.primaryBlue,
+                            selectedBg: const Color(0xFFEFF6FF),
+                            onTap: () {
+                              if (item.siteType == 'non_on_site') return;
+                              item.switchSiteType('non_on_site');
+                              widget.onUpdated();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (item.siteType == 'non_on_site') ...[
+                      const SizedBox(height: 10),
+                      Builder(
+                        builder: (context) {
+                          final addrEmpty = item.manualAddress.trim().isEmpty;
+                          final addrError = (widget.showValidationErrors && addrEmpty)
+                              ? 'Please enter an address for Non On Site.'
+                              : null;
+
+                          return AddressAutocompleteField(
+                            key: ValueKey('addr_${item.id}_${item.siteType}'),
+                            initialAddress: item.manualAddress,
+                            label: 'Address *',
+                            hintText: 'Search address or area...',
+                            errorText: addrError,
+                            onChanged: (val) {
+                              item.manualAddress = val;
+                              for (final att in item.attachments) {
+                                if ((att.siteType ?? item.siteType) ==
+                                    'non_on_site') {
+                                  att.locationAddress =
+                                      val.trim().isNotEmpty ? val.trim() : null;
+                                }
+                              }
+                            },
+                            onPlaceSelected: (addr, details) {
+                              item.manualAddress = addr;
+                              for (final att in item.attachments) {
+                                if ((att.siteType ?? item.siteType) ==
+                                    'non_on_site') {
+                                  att.locationAddress =
+                                      addr.trim().isNotEmpty ? addr.trim() : null;
+                                }
+                              }
+                              widget.onUpdated();
+                            },
+                          );
+                        },
                       ),
                     ],
-                  ),
-                  if (item.siteType == 'non_on_site') ...[
-                    const SizedBox(height: 10),
-                    Builder(
-                      builder: (context) {
-                        final isAddrRequired = item.isSupportingMaterial;
-                        final addrEmpty = item.manualAddress.trim().isEmpty;
-                        final addrError = (isAddrRequired &&
-                                widget.showValidationErrors &&
-                                addrEmpty)
-                            ? 'Please enter an address for Non On Site.'
-                            : null;
-
-                        return AddressAutocompleteField(
-                          key: ValueKey('addr_${item.id}_${item.siteType}'),
-                          initialAddress: item.manualAddress,
-                          label: isAddrRequired
-                              ? 'Address *'
-                              : 'Manual Address (Optional)',
-                          hintText: 'Search address or area...',
-                          errorText: addrError,
-                          onChanged: (val) {
-                            item.manualAddress = val;
-                            for (final att in item.attachments) {
-                              if ((att.siteType ?? item.siteType) ==
-                                  'non_on_site') {
-                                att.locationAddress =
-                                    val.trim().isNotEmpty ? val.trim() : null;
-                              }
-                            }
-                          },
-                          onPlaceSelected: (addr, details) {
-                            item.manualAddress = addr;
-                            for (final att in item.attachments) {
-                              if ((att.siteType ?? item.siteType) ==
-                                  'non_on_site') {
-                                att.locationAddress =
-                                    addr.trim().isNotEmpty ? addr.trim() : null;
-                              }
-                            }
-                            widget.onUpdated();
-                          },
-                        );
-                      },
-                    ),
                   ],
-                ],
+                ),
               ),
-            ),
+            ],
 
             const SizedBox(height: 10),
 
@@ -982,7 +979,8 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if ((att.siteType ?? item.siteType) == 'on_site' &&
+                        if (item.isSupportingMaterial &&
+                            (att.siteType ?? item.siteType) == 'on_site' &&
                             (att.locationAddress ?? '').trim().isNotEmpty) ...[
                           Container(
                             width: double.infinity,
@@ -1057,7 +1055,8 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
                                       color: _getAttachmentTextColor(name),
                                     ),
                                   ),
-                                  if ((att.siteType ?? item.siteType) == 'non_on_site' &&
+                                  if (item.isSupportingMaterial &&
+                                      (att.siteType ?? item.siteType) == 'non_on_site' &&
                                       (att.locationAddress ?? item.manualAddress).isNotEmpty)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 2),
@@ -1075,7 +1074,9 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
                                     Padding(
                                       padding: const EdgeInsets.only(top: 2),
                                       child: Text(
-                                        '${(att.siteType ?? item.siteType) == 'non_on_site' ? 'Non On Site' : 'On Site'} • Tap to preview',
+                                        item.isSupportingMaterial
+                                            ? '${(att.siteType ?? item.siteType) == 'non_on_site' ? 'Non On Site' : 'On Site'} • Tap to preview'
+                                            : 'Tap to preview',
                                         style: GoogleFonts.inter(
                                           fontSize: 10,
                                           color: const Color(0xFF64748B),

@@ -363,10 +363,42 @@ class _CertificationDetailsScreenState
             _buildTimelineCard(detail.timeline),
             const SizedBox(height: 14),
 
-            // 5. Uploaded Materials & Evidence
-            if (detail.materials.isNotEmpty) ...[
-              _buildMaterialsCard(detail.materials),
-              const SizedBox(height: 14),
+            // 5. Uploaded Evidence & Supporting Materials
+            if (detail.materials.isNotEmpty || detail.supportingDocuments.isNotEmpty) ...[
+              Builder(
+                builder: (_) {
+                  final regularEvidence = detail.materials
+                      .where((m) => !m.isSupportingMaterial)
+                      .toList();
+                  final supportingDocs = detail.supportingDocuments.isNotEmpty
+                      ? detail.supportingDocuments
+                      : detail.materials
+                          .where((m) => m.isSupportingMaterial)
+                          .toList();
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (regularEvidence.isNotEmpty) ...[
+                        _buildMaterialsCard(
+                          regularEvidence,
+                          cardTitle: 'Uploaded Evidence & Documents (${regularEvidence.length})',
+                          cardIcon: Icons.folder_shared_rounded,
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      if (supportingDocs.isNotEmpty) ...[
+                        _buildMaterialsCard(
+                          supportingDocs,
+                          cardTitle: 'Supporting Materials (${supportingDocs.length})',
+                          cardIcon: Icons.attach_file_rounded,
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                    ],
+                  );
+                },
+              ),
             ],
 
             // 6. Reviewer / Admin Comment Box (if any)
@@ -571,6 +603,8 @@ class _CertificationDetailsScreenState
             _buildInfoRow('Region / State', inst.region),
           if (inst.city.isNotEmpty && inst.city != '—')
             _buildInfoRow('City', inst.city),
+          if (inst.area.isNotEmpty && inst.area != '—')
+            _buildInfoRow('Area', inst.area),
           if (inst.pincode.isNotEmpty && inst.pincode != '—')
             _buildInfoRow('Pincode / Postal Code', inst.pincode),
           if (inst.contactPerson.isNotEmpty)
@@ -1593,7 +1627,11 @@ class _CertificationDetailsScreenState
 
 
 
-  Widget _buildMaterialsCard(List<CertificationMaterialItem> materials) {
+  Widget _buildMaterialsCard(
+    List<CertificationMaterialItem> materials, {
+    String? cardTitle,
+    IconData cardIcon = Icons.folder_shared_rounded,
+  }) {
     if (materials.isEmpty) return const SizedBox.shrink();
 
     // Group materials by requirement title (case-insensitive)
@@ -1620,14 +1658,16 @@ class _CertificationDetailsScreenState
         children: [
           Row(
             children: [
-              const Icon(Icons.folder_shared_rounded, size: 18, color: AppColors.primaryBlue),
+              Icon(cardIcon, size: 18, color: AppColors.primaryBlue),
               const SizedBox(width: 8),
-              Text(
-                'Uploaded Evidence & Documents (${materials.length})',
-                style: GoogleFonts.inter(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF0F172A),
+              Expanded(
+                child: Text(
+                  cardTitle ?? 'Uploaded Evidence & Documents (${materials.length})',
+                  style: GoogleFonts.inter(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF0F172A),
+                  ),
                 ),
               ),
             ],
@@ -1775,9 +1815,9 @@ class _CertificationDetailsScreenState
                               color: const Color(0xFF94A3B8),
                             ),
                           ),
-                        if (mat.siteType != null ||
-                            (mat.latitude != null && mat.longitude != null) ||
-                            (mat.locationAddress != null && mat.locationAddress!.isNotEmpty))
+                        if (mat.isSupportingMaterial &&
+                            (mat.siteType != null ||
+                                (mat.locationAddress != null && mat.locationAddress!.isNotEmpty)))
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
                             child: Text(
@@ -1786,15 +1826,15 @@ class _CertificationDetailsScreenState
                                   mat.siteType == 'non_on_site' ? 'Non On Site' : 'On Site',
                                 if (mat.locationAddress != null && mat.locationAddress!.isNotEmpty)
                                   mat.locationAddress!,
-                                if (mat.latitude != null && mat.longitude != null)
-                                  '📍 ${mat.latitude!.toStringAsFixed(5)}°, ${mat.longitude!.toStringAsFixed(5)}°',
                               ].join(' • '),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.inter(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
-                                color: const Color(0xFF15803D),
+                                color: mat.siteType == 'non_on_site'
+                                    ? const Color(0xFF475569)
+                                    : const Color(0xFF15803D),
                               ),
                             ),
                           ),
@@ -1884,9 +1924,9 @@ class _CertificationDetailsScreenState
                           color: const Color(0xFF64748B),
                         ),
                       ),
-                      if (mat.siteType != null ||
-                          (mat.latitude != null && mat.longitude != null) ||
-                          (mat.locationAddress != null && mat.locationAddress!.isNotEmpty))
+                      if (mat.isSupportingMaterial &&
+                          (mat.siteType != null ||
+                              (mat.locationAddress != null && mat.locationAddress!.isNotEmpty)))
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
                           child: Text(
@@ -1895,15 +1935,15 @@ class _CertificationDetailsScreenState
                                 mat.siteType == 'non_on_site' ? 'Non On Site' : 'On Site',
                               if (mat.locationAddress != null && mat.locationAddress!.isNotEmpty)
                                 mat.locationAddress!,
-                              if (mat.latitude != null && mat.longitude != null)
-                                '📍 ${mat.latitude!.toStringAsFixed(5)}°, ${mat.longitude!.toStringAsFixed(5)}°',
                             ].join(' • '),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.inter(
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
-                              color: const Color(0xFF15803D),
+                              color: mat.siteType == 'non_on_site'
+                                  ? const Color(0xFF475569)
+                                  : const Color(0xFF15803D),
                             ),
                           ),
                         ),
@@ -2145,6 +2185,9 @@ class _CertificationDetailsScreenState
             city: (inst != null && inst.city.isNotEmpty)
                 ? inst.city
                 : (baseItem?.city ?? ''),
+            area: (inst != null && inst.area.isNotEmpty)
+                ? inst.area
+                : (baseItem?.area ?? ''),
             pincode: (inst != null && inst.pincode.isNotEmpty)
                 ? inst.pincode
                 : (baseItem?.pincode ?? ''),

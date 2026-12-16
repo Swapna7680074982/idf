@@ -939,6 +939,7 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
                     if (endDate != null && endDate.isNotEmpty)
                       _buildInfoRow('End Date', _formatDateString(endDate)),
                     if (location.isNotEmpty) _buildInfoRow('Location', location),
+                    if (rawArea.isNotEmpty) _buildInfoRow('Area', rawArea),
                     if (venue != null && venue.isNotEmpty) _buildInfoRow('Venue', venue),
                     if (organizer.isNotEmpty) _buildInfoRow('Organizer', organizer),
                     if (organizationType != null && organizationType.isNotEmpty)
