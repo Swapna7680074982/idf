@@ -43,7 +43,6 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
   Timer? _debounce;
   int _searchSeq = 0;
   bool _isSearching = false;
-  bool _isResolvingPlace = false;
   bool _suppressNextSearch = false;
   bool _hasSearched = false;
   List<LocationSuggestionItem> _suggestions = [];
@@ -130,45 +129,23 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
         setState(() => _isSearching = true);
       }
 
-      final responses = await Future.wait([
-        LocationLookupService.searchAreas(
-          query: trimmed,
-          city: widget.city,
-          region: widget.region,
-          country: widget.country,
-          countryCode: widget.countryCode,
-        ),
-        LocationLookupService.searchCities(
-          query: trimmed,
-          region: widget.region,
-          country: widget.country,
-          countryCode: widget.countryCode,
-        ),
-      ]);
+      final results = await LocationLookupService.searchAddresses(
+        query: trimmed,
+        countryCode: widget.countryCode,
+        city: widget.city,
+        region: widget.region,
+        country: widget.country,
+      );
 
       final combined = <LocationSuggestionItem>[];
       final seenKeys = <String>{};
-      void addItems(List<LocationSuggestionItem> items) {
-        for (final item in items) {
-          final key = item.placeId.isNotEmpty
-              ? item.placeId
-              : item.description.toLowerCase();
-          if (seenKeys.add(key)) {
-            combined.add(item);
-          }
+      for (final item in results) {
+        final key = item.placeId.isNotEmpty
+            ? item.placeId
+            : item.description.toLowerCase();
+        if (seenKeys.add(key)) {
+          combined.add(item);
         }
-      }
-
-      addItems(responses[0]);
-      addItems(responses[1]);
-
-      if (combined.isEmpty) {
-        final regions = await LocationLookupService.searchRegions(
-          query: trimmed,
-          country: widget.country,
-          countryCode: widget.countryCode,
-        );
-        addItems(regions);
       }
 
       if (!mounted || seq != _searchSeq) return;
@@ -183,44 +160,23 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
     });
   }
 
-  Future<void> _selectSuggestion(LocationSuggestionItem s) async {
+  void _selectSuggestion(LocationSuggestionItem s) {
     _debounce?.cancel();
     ++_searchSeq;
     _suppressNextSearch = true;
-    final initialText = s.description.isNotEmpty ? s.description : s.name;
-    _controller.text = initialText;
+    final selectedAddress =
+        s.description.isNotEmpty ? s.description : s.name;
+    _controller.text = selectedAddress;
     _controller.selection = TextSelection.fromPosition(
-      TextPosition(offset: initialText.length),
+      TextPosition(offset: selectedAddress.length),
     );
     setState(() {
       _suggestions = [];
       _isSearching = false;
       _hasSearched = false;
-      _isResolvingPlace = true;
     });
-    widget.onChanged?.call(initialText);
-
-    final details = s.placeId.isNotEmpty
-        ? await LocationLookupService.getPlaceDetails(s.placeId)
-        : null;
-    if (!mounted) return;
-    setState(() => _isResolvingPlace = false);
-
-    final finalAddress =
-        (details != null && details.formattedAddress.isNotEmpty)
-            ? details.formattedAddress
-            : initialText;
-
-    if (finalAddress != _controller.text) {
-      _suppressNextSearch = true;
-      _controller.text = finalAddress;
-      _controller.selection = TextSelection.fromPosition(
-        TextPosition(offset: finalAddress.length),
-      );
-      widget.onChanged?.call(finalAddress);
-    }
-
-    widget.onPlaceSelected?.call(finalAddress, details);
+    widget.onChanged?.call(selectedAddress);
+    widget.onPlaceSelected?.call(selectedAddress, null);
   }
 
   @override
@@ -258,7 +214,7 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
               size: 18,
               color: AppColors.primaryBlue,
             ),
-            suffixIcon: (_isSearching || _isResolvingPlace)
+            suffixIcon: _isSearching
                 ? const Padding(
                     padding: EdgeInsets.all(12),
                     child: SizedBox(
@@ -462,7 +418,6 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
           ),
         if (_hasSearched &&
             !_isSearching &&
-            !_isResolvingPlace &&
             _suggestions.isEmpty &&
             _controller.text.trim().length >= 2)
           Container(

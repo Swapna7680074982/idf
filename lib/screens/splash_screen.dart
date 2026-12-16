@@ -150,31 +150,31 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
 
               // // Bottom Powered By
-              // Padding(
-              //   padding: const EdgeInsets.only(bottom: 24.0),
-              //   child: Column(
-              //     mainAxisSize: MainAxisSize.min,
-              //     children: [
-              //       Text(
-              //         'Powered by',
-              //         style: GoogleFonts.inter(
-              //           fontSize: 11,
-              //           color: Colors.white.withAlpha(190),
-              //           fontWeight: FontWeight.w400,
-              //         ),
-              //       ),
-              //       const SizedBox(height: 3),
-              //       Text(
-              //         'Hetero Healthcare',
-              //         style: GoogleFonts.inter(
-              //           fontSize: 13,
-              //           fontWeight: FontWeight.w600,
-              //           color: Colors.white,
-              //         ),
-              //       ),
-              //     ],
-              //   ),
-              // ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 24.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Powered by',
+                      style: GoogleFonts.inter(
+                        fontSize: 11,
+                        color: Colors.white.withAlpha(190),
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Hetero Healthcare',
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

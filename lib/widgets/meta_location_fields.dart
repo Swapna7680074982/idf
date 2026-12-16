@@ -489,13 +489,13 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
         ),
         const SizedBox(height: 16),
 
-        // 4. Area (Scoped to Selected City)
-        _buildLabel(widget.requireArea ? 'Area *' : 'Area'),
+        // 4. Area / Building (Scoped to Selected City)
+        _buildLabel(widget.requireArea ? 'Area / Building *' : 'Area / Building'),
         const SizedBox(height: 6),
         _buildPickerField(
           value: _area,
           hint: _city.isNotEmpty
-              ? 'Search area in $_city (auto-fills pincode)'
+              ? 'Search area / building in $_city'
               : 'Select city first, then search area',
           isLoading: _isResolvingArea,
           onTap: _handleAreaTap,

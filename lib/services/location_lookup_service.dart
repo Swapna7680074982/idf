@@ -225,6 +225,36 @@ class LocationLookupService {
     }
   }
 
+  /// 4b. Search Address / Area (for Non On Site supporting evidence):
+  /// GET /meta/locations/addresses?q=...&country_code=...
+  /// Optional params: city, region, country
+  static Future<List<LocationSuggestionItem>> searchAddresses({
+    required String query,
+    String? countryCode,
+    String? city,
+    String? region,
+    String? country,
+  }) async {
+    try {
+      final res = await _getWithVersionFallback(
+        ApiConfig.metaLocationAddresses,
+        queryParams: {
+          if (query.trim().isNotEmpty) 'q': query.trim(),
+          if (countryCode != null && countryCode.trim().isNotEmpty)
+            'country_code': countryCode.trim().toUpperCase(),
+          if (city != null && city.trim().isNotEmpty) 'city': city.trim(),
+          if (region != null && region.trim().isNotEmpty)
+            'region': region.trim(),
+          if (country != null && country.trim().isNotEmpty)
+            'country': country.trim(),
+        },
+      );
+      return _parseItems(res);
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// 5. Get Selected Place Details & Pincode: GET /meta/locations/details?place_id=...
   static Future<LocationPlaceDetails?> getPlaceDetails(String placeId) async {
     if (placeId.trim().isEmpty) return null;
