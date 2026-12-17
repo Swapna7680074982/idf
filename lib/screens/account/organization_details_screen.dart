@@ -11,6 +11,7 @@ import '../../models/meta_models.dart';
 import '../../services/account_service.dart';
 import '../../services/metadata_service.dart';
 import '../../widgets/country_phone_input_field.dart';
+import '../../widgets/meta_location_fields.dart';
 import '../../core/validators.dart';
 
 class OrganizationDetailsScreen extends StatefulWidget {
@@ -25,9 +26,6 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
   final _formKey = GlobalKey<FormState>();
 
   late TextEditingController _orgNameController;
-  late TextEditingController _countryController;
-  late TextEditingController _stateController;
-  late TextEditingController _cityController;
   late TextEditingController _addressController;
   late TextEditingController _contactPersonController;
   late TextEditingController _contactEmailController;
@@ -36,9 +34,7 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
 
   late String _selectedOrgType;
   int? _selectedOrgTypeId;
-  int? _countryId;
-  int? _regionId;
-  int? _cityId;
+  late MetaLocationValue _locationValue;
 
   Country _contactCountry = CountryData.defaultCountry;
   bool _isLoading = true;
@@ -76,16 +72,10 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
       _selectedOrgType = _orgTypes.first;
     }
     _selectedOrgTypeId = user.organizationTypeId;
-    _countryId = user.countryId;
-    _regionId = user.regionId;
-    _cityId = user.cityId;
-
-    _countryController = TextEditingController(text: user.country);
-    _stateController = TextEditingController(
-      text: user.state.isNotEmpty ? user.state : '',
-    );
-    _cityController = TextEditingController(
-      text: user.city.isNotEmpty ? user.city : '',
+    _locationValue = MetaLocationValue(
+      country: user.country,
+      region: user.state,
+      city: user.city,
     );
     _addressController = TextEditingController(
       text: user.address.isNotEmpty ? user.address : '',
@@ -124,21 +114,21 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
       final org = await AccountService.getOrganizationDetails();
 
       String resolvedOrgName = org.name.isNotEmpty ? org.name : _orgNameController.text;
-      String resolvedCountry = org.country.isNotEmpty ? org.country : _countryController.text;
+      String resolvedCountry = org.country.isNotEmpty ? org.country : _locationValue.country;
+      String resolvedCountryCode = org.countryCode.isNotEmpty ? org.countryCode : _locationValue.countryCode;
       String resolvedRegion = (org.region != null && org.region!.isNotEmpty)
           ? org.region!
-          : _stateController.text;
+          : _locationValue.region;
       String resolvedCity = (org.city != null && org.city!.isNotEmpty)
           ? org.city!
-          : _cityController.text;
+          : _locationValue.city;
+      String resolvedArea = org.area.isNotEmpty ? org.area : _locationValue.area;
+      String resolvedPincode = org.pincode.isNotEmpty ? org.pincode : _locationValue.pincode;
       String resolvedOrgType = org.organizationType.isNotEmpty
           ? org.organizationType
           : _selectedOrgType;
 
       int? effectiveOrgTypeId = org.organizationTypeId ?? _selectedOrgTypeId;
-      int? effectiveCountryId = org.countryId ?? _countryId;
-      int? effectiveRegionId = org.regionId ?? _regionId;
-      int? effectiveCityId = org.cityId ?? _cityId;
 
       // 1. Fetch backend dynamic Organization Types
       try {
@@ -166,58 +156,19 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
         }
       } catch (_) {}
 
-      // 2. Resolve Country Name / ID
-      if (effectiveCountryId != null && resolvedCountry.isEmpty) {
-        try {
-          final countries = await MetadataService.getCountries();
-          final matched = countries.where((c) => c.id == effectiveCountryId).firstOrNull;
-          if (matched != null) {
-            resolvedCountry = matched.name;
-          }
-        } catch (_) {}
-      } else if (resolvedCountry.isNotEmpty && effectiveCountryId == null) {
-        try {
-          final countries = await MetadataService.getCountries();
-          final matched = countries.where((c) => c.name.toLowerCase() == resolvedCountry.toLowerCase()).firstOrNull;
-          if (matched != null) {
-            effectiveCountryId = matched.id;
-          }
-        } catch (_) {}
-      }
-
-      // 3. Resolve Region/State Name from region_id if region string is missing
-      if (resolvedRegion.isEmpty && effectiveRegionId != null) {
-        try {
-          final regions = await MetadataService.getRegions(effectiveCountryId ?? 1);
-          final matched = regions.where((r) => r.id == effectiveRegionId).firstOrNull;
-          if (matched != null) {
-            resolvedRegion = matched.name;
-          }
-        } catch (_) {}
-      }
-
-      // 4. Resolve City Name from city_id if city string is missing
-      if (resolvedCity.isEmpty && effectiveRegionId != null && effectiveCityId != null) {
-        try {
-          final cities = await MetadataService.getCities(effectiveRegionId);
-          final matched = cities.where((c) => c.id == effectiveCityId).firstOrNull;
-          if (matched != null) {
-            resolvedCity = matched.name;
-          }
-        } catch (_) {}
-      }
-
       if (mounted) {
         setState(() {
           _selectedOrgTypeId = effectiveOrgTypeId;
-          _countryId = effectiveCountryId;
-          _regionId = effectiveRegionId;
-          _cityId = effectiveCityId;
+          _locationValue = MetaLocationValue(
+            country: resolvedCountry,
+            countryCode: resolvedCountryCode,
+            region: resolvedRegion,
+            city: resolvedCity,
+            area: resolvedArea,
+            pincode: resolvedPincode,
+          );
 
           if (resolvedOrgName.isNotEmpty) _orgNameController.text = resolvedOrgName;
-          if (resolvedCountry.isNotEmpty) _countryController.text = resolvedCountry;
-          if (resolvedRegion.isNotEmpty) _stateController.text = resolvedRegion;
-          if (resolvedCity.isNotEmpty) _cityController.text = resolvedCity;
           if (org.address.isNotEmpty) _addressController.text = org.address;
           if (org.contactPerson.isNotEmpty) _contactPersonController.text = org.contactPerson;
           if (org.contactEmail.isNotEmpty) _contactEmailController.text = org.contactEmail;
@@ -286,9 +237,6 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
   @override
   void dispose() {
     _orgNameController.dispose();
-    _countryController.dispose();
-    _stateController.dispose();
-    _cityController.dispose();
     _addressController.dispose();
     _contactPersonController.dispose();
     _contactEmailController.dispose();
@@ -299,6 +247,25 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
 
   Future<void> _saveChanges() async {
     if (_formKey.currentState?.validate() ?? false) {
+      if (_locationValue.country.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please select a country'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+      if (_locationValue.city.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please select a city'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+
       setState(() {
         _isSaving = true;
       });
@@ -335,9 +302,12 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
           contactPhone: fullContactPhone,
           organizationTypeId: orgTypeId,
           organizationType: effectiveOrgType,
-          countryId: _countryId,
-          regionId: _regionId,
-          cityId: _cityId,
+          country: _locationValue.country.trim(),
+          countryCode: _locationValue.countryCode.trim(),
+          region: _locationValue.region.trim(),
+          city: _locationValue.city.trim(),
+          area: _locationValue.area.trim(),
+          pincode: _locationValue.pincode.trim(),
         );
 
         if (mounted) {
@@ -345,9 +315,9 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
                 UpdateUserProfileRequested(
                   organizationName: orgName,
                   organizationType: effectiveOrgType,
-                  country: _countryController.text.trim(),
-                  state: _stateController.text.trim(),
-                  city: _cityController.text.trim(),
+                  country: _locationValue.country.trim(),
+                  state: _locationValue.region.trim(),
+                  city: _locationValue.city.trim(),
                   address: address,
                   contactEmail: contactEmail,
                   contactPhone: fullContactPhone ?? '',
@@ -465,39 +435,21 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
                       ],
                       const SizedBox(height: 20),
 
-                      // Country
-                      _buildFieldLabel('Country'),
-                      const SizedBox(height: 8),
-                      _buildTextField(
-                        controller: _countryController,
-                        hintText: 'Country',
-                        capitalizeWords: true,
-                        textInputAction: TextInputAction.next,
-                        validator: (val) => val == null || val.trim().isEmpty
-                            ? 'Please enter country'
-                            : null,
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Region / State
-                      _buildFieldLabel('Region / State'),
-                      const SizedBox(height: 8),
-                      _buildTextField(
-                        controller: _stateController,
-                        hintText: 'Region / State',
-                        capitalizeWords: true,
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: 20),
-
-                      // City
-                      _buildFieldLabel('City'),
-                      const SizedBox(height: 8),
-                      _buildTextField(
-                        controller: _cityController,
-                        hintText: 'City',
-                        capitalizeWords: true,
-                        textInputAction: TextInputAction.next,
+                      // Country -> State / Region -> City -> Area / Building -> Pincode
+                      MetaLocationSection(
+                        initialCountry: _locationValue.country,
+                        initialCountryCode: _locationValue.countryCode,
+                        initialRegion: _locationValue.region,
+                        initialCity: _locationValue.city,
+                        initialArea: _locationValue.area,
+                        initialPincode: _locationValue.pincode,
+                        requireRegion: false,
+                        requireCity: true,
+                        requireArea: false,
+                        requirePincode: false,
+                        onChanged: (val) {
+                          _locationValue = val;
+                        },
                       ),
                       const SizedBox(height: 20),
 

@@ -93,6 +93,12 @@ class AccountService {
     int? countryId,
     int? regionId,
     int? cityId,
+    String? country,
+    String? countryCode,
+    String? region,
+    String? city,
+    String? area,
+    String? pincode,
   }) async {
     final body = <String, dynamic>{};
     if (name != null) body['name'] = name;
@@ -107,6 +113,17 @@ class AccountService {
     if (countryId != null) body['country_id'] = countryId;
     if (regionId != null) body['region_id'] = regionId;
     if (cityId != null) body['city_id'] = cityId;
+    if (country != null && country.isNotEmpty) body['country'] = country;
+    if (countryCode != null && countryCode.isNotEmpty) {
+      body['country_code'] = countryCode;
+    }
+    if (region != null && region.isNotEmpty) {
+      body['region'] = region;
+      body['state'] = region;
+    }
+    if (city != null && city.isNotEmpty) body['city'] = city;
+    if (area != null && area.isNotEmpty) body['area'] = area;
+    if (pincode != null && pincode.isNotEmpty) body['pincode'] = pincode;
 
     await ApiClient.patch(
       ApiConfig.accountOrganization,

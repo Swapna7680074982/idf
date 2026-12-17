@@ -15,6 +15,10 @@ class EvidenceUploadTile extends StatefulWidget {
   final VoidCallback onUpdated;
   final VoidCallback? onRemove;
   final bool showValidationErrors;
+  final String? city;
+  final String? region;
+  final String? country;
+  final String? countryCode;
 
   const EvidenceUploadTile({
     super.key,
@@ -22,6 +26,10 @@ class EvidenceUploadTile extends StatefulWidget {
     required this.onUpdated,
     this.onRemove,
     this.showValidationErrors = false,
+    this.city,
+    this.region,
+    this.country,
+    this.countryCode,
   });
 
   @override
@@ -913,6 +921,10 @@ class _EvidenceUploadTileState extends State<EvidenceUploadTile> {
                             label: 'Address *',
                             hintText: 'Search address or area...',
                             errorText: addrError,
+                            city: widget.city,
+                            region: widget.region,
+                            country: widget.country,
+                            countryCode: widget.countryCode,
                             onChanged: (val) {
                               item.manualAddress = val;
                               for (final att in item.attachments) {

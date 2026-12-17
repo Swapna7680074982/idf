@@ -112,7 +112,7 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
 
     _debounce?.cancel();
     final trimmed = val.trim().replaceAll(RegExp(r'\s+'), ' ');
-    if (trimmed.length < 2) {
+    if (trimmed.isEmpty) {
       if (_suggestions.isNotEmpty || _isSearching || _hasSearched) {
         setState(() {
           _suggestions = [];
@@ -419,7 +419,7 @@ class _AddressAutocompleteFieldState extends State<AddressAutocompleteField> {
         if (_hasSearched &&
             !_isSearching &&
             _suggestions.isEmpty &&
-            _controller.text.trim().length >= 2)
+            _controller.text.trim().isNotEmpty)
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(top: 4),

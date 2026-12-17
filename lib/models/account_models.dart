@@ -111,10 +111,13 @@ class OrganizationDetails {
   final String organizationType;
   final int? countryId;
   final String country;
+  final String countryCode;
   final int? regionId;
   final String? region;
   final int? cityId;
   final String? city;
+  final String area;
+  final String pincode;
   final String address;
   final String contactPerson;
   final String contactEmail;
@@ -128,10 +131,13 @@ class OrganizationDetails {
     required this.organizationType,
     this.countryId,
     required this.country,
+    this.countryCode = '',
     this.regionId,
     this.region,
     this.cityId,
     this.city,
+    this.area = '',
+    this.pincode = '',
     required this.address,
     required this.contactPerson,
     required this.contactEmail,
@@ -152,6 +158,7 @@ class OrganizationDetails {
           ? org['country_id'] as int
           : int.tryParse(org['country_id']?.toString() ?? ''),
       country: org['country']?.toString() ?? '',
+      countryCode: (org['country_code'] ?? '').toString().trim().toUpperCase(),
       regionId: org['region_id'] is int
           ? org['region_id'] as int
           : int.tryParse(org['region_id']?.toString() ?? ''),
@@ -160,6 +167,8 @@ class OrganizationDetails {
           ? org['city_id'] as int
           : int.tryParse(org['city_id']?.toString() ?? ''),
       city: org['city']?.toString() ?? org['city_name']?.toString(),
+      area: (org['area'] ?? org['area_text'] ?? '').toString().trim(),
+      pincode: (org['pincode'] ?? org['postal_code'] ?? org['zip_code'] ?? '').toString().trim(),
       address: org['address']?.toString() ?? '',
       contactPerson: org['contact_person']?.toString() ?? '',
       contactEmail: org['contact_email']?.toString() ?? '',

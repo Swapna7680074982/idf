@@ -82,6 +82,42 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
     }
   }
 
+  @override
+  void didUpdateWidget(covariant MetaLocationSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextCountry = widget.initialCountry.trim();
+    final nextCountryCode = widget.initialCountryCode.trim().toUpperCase();
+    final nextRegion = widget.initialRegion.trim();
+    final nextCity = widget.initialCity.trim();
+    final nextArea = widget.initialArea.trim();
+    final nextPincode = widget.initialPincode.trim();
+
+    if (nextCountry != oldWidget.initialCountry.trim() &&
+        nextCountry != _country) {
+      _country = nextCountry;
+    }
+    if (nextCountryCode != oldWidget.initialCountryCode.trim().toUpperCase() &&
+        nextCountryCode != _countryCode) {
+      _countryCode = nextCountryCode;
+    }
+    if (nextRegion != oldWidget.initialRegion.trim() && nextRegion != _region) {
+      _region = nextRegion;
+    }
+    if (nextCity != oldWidget.initialCity.trim() && nextCity != _city) {
+      _city = nextCity;
+    }
+    if (nextArea != oldWidget.initialArea.trim() && nextArea != _area) {
+      _area = nextArea;
+    }
+    if (nextPincode != oldWidget.initialPincode.trim() &&
+        nextPincode != _pincodeController.text.trim()) {
+      _pincodeController.text = nextPincode;
+    }
+    if (_country.isNotEmpty && _countryCode.isEmpty) {
+      _hydrateInitialCountryCode();
+    }
+  }
+
   Future<void> _hydrateInitialCountryCode() async {
     final countries = await LocationLookupService.searchCountries(_country);
     if (!mounted || countries.isEmpty) return;
@@ -252,8 +288,14 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
             if (_region.isEmpty && details.region.isNotEmpty) {
               _region = details.region;
             }
+            if (_country.isEmpty && details.country.isNotEmpty) {
+              _country = details.country;
+            }
             if (_countryCode.isEmpty && details.countryCode.isNotEmpty) {
               _countryCode = details.countryCode;
+            }
+            if (details.pincode.isNotEmpty) {
+              _pincodeController.text = details.pincode;
             }
           });
           _emitChange();
@@ -281,31 +323,13 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
       onSelected: (item) async {
         setState(() {
           _area = item.name;
-          _isResolvingArea = true;
+          _isResolvingArea = item.placeId.isNotEmpty;
         });
         _emitChange();
 
         LocationPlaceDetails? details;
         if (item.placeId.isNotEmpty) {
           details = await LocationLookupService.getPlaceDetails(item.placeId);
-        }
-
-        // Fall back to Endpoint 6 if location.pincode is null/empty on any area
-        if (details == null || details.pincode.isEmpty) {
-          final fallback = await LocationLookupService.lookupByArea(
-            area: details?.area.isNotEmpty == true ? details!.area : item.name,
-            city: details?.city.isNotEmpty == true ? details!.city : _city,
-            region:
-                details?.region.isNotEmpty == true ? details!.region : _region,
-            country:
-                details?.country.isNotEmpty == true ? details!.country : _country,
-            countryCode: details?.countryCode.isNotEmpty == true
-                ? details!.countryCode
-                : _countryCode,
-          );
-          if (fallback != null) {
-            details = fallback;
-          }
         }
 
         if (!mounted) return;

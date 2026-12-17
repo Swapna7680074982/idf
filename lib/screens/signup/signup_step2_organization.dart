@@ -8,6 +8,7 @@ import '../../services/metadata_service.dart';
 import '../../widgets/auth_header.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
+import '../../widgets/meta_location_fields.dart';
 import '../../widgets/searchable_selection_sheet.dart';
 import 'signup_step3_verify.dart';
 
@@ -42,29 +43,20 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
   final _contactPersonController = TextEditingController();
   final _contactEmailController = TextEditingController();
   final _contactPhoneController = TextEditingController();
-  final _regionController = TextEditingController();
-  final _cityController = TextEditingController();
   final _otherOrgTypeController = TextEditingController();
 
   bool get _isOtherOrgTypeSelected =>
       (_selectedOrgType?.name.trim().toLowerCase() ?? '') == 'other';
 
   List<OrganizationType> _orgTypes = [];
-  List<Country> _countries = [];
-  List<Region> _regions = [];
-  List<City> _cities = [];
-
   OrganizationType? _selectedOrgType;
-  Country? _selectedCountry;
-  Region? _selectedRegion;
-  City? _selectedCity;
+  MetaLocationValue _locationValue = const MetaLocationValue();
 
   bool _isLoading = false;
   bool _isLoadingMetadata = true;
-  bool _isLoadingRegions = false;
-  bool _isLoadingCities = false;
 
   Country? _selectedContactCountry;
+  bool _userPickedContactCountry = false;
 
   @override
   void initState() {
@@ -79,7 +71,6 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
   Future<void> _loadInitialMetadata() async {
     try {
       final types = await MetadataService.getOrganizationTypes();
-      final countries = await MetadataService.getCountries();
 
       if (mounted) {
         final typesList = List<OrganizationType>.from(types);
@@ -88,12 +79,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
         }
         setState(() {
           _orgTypes = typesList;
-          _countries = countries;
           if (_orgTypes.isNotEmpty) _selectedOrgType = _orgTypes.first;
-          if (_countries.isNotEmpty) {
-            _selectedCountry = _countries.first;
-            _loadRegions(_selectedCountry!.id);
-          }
           _isLoadingMetadata = false;
         });
       }
@@ -102,67 +88,6 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
         setState(() {
           _isLoadingMetadata = false;
         });
-      }
-    }
-  }
-
-  Future<void> _loadRegions(int countryId) async {
-    setState(() {
-      _isLoadingRegions = true;
-      _regions = [];
-      _selectedRegion = null;
-      _cities = [];
-      _selectedCity = null;
-      _regionController.clear();
-      _cityController.clear();
-    });
-
-    try {
-      final regions = await MetadataService.getRegions(countryId);
-      if (mounted) {
-        setState(() {
-          _regions = regions;
-          _isLoadingRegions = false;
-          _selectedRegion = regions.isNotEmpty ? regions.first : null;
-          if (_selectedRegion != null) {
-            _regionController.text = _selectedRegion!.name;
-            _loadCities(_selectedRegion!.id);
-          } else {
-            _cities = [];
-            _selectedCity = null;
-          }
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _isLoadingRegions = false);
-      }
-    }
-  }
-
-  Future<void> _loadCities(int regionId) async {
-    setState(() {
-      _isLoadingCities = true;
-      _cities = [];
-      _selectedCity = null;
-      _cityController.clear();
-    });
-
-    try {
-      final cities = await MetadataService.getCities(regionId);
-      if (mounted) {
-        setState(() {
-          _cities = cities;
-          _isLoadingCities = false;
-          _selectedCity = cities.isNotEmpty ? cities.first : null;
-          if (_selectedCity != null) {
-            _cityController.text = _selectedCity!.name;
-          }
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isLoadingCities = false);
       }
     }
   }
@@ -174,8 +99,6 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
     _contactPersonController.dispose();
     _contactEmailController.dispose();
     _contactPhoneController.dispose();
-    _regionController.dispose();
-    _cityController.dispose();
     _otherOrgTypeController.dispose();
     super.dispose();
   }
@@ -216,7 +139,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
         ? _otherOrgTypeController.text.trim()
         : (_selectedOrgType?.name ?? '');
 
-    if (_selectedCountry == null) {
+    if (_locationValue.country.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please select a country'),
@@ -246,7 +169,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
 
     final contactPhone = _contactPhoneController.text.trim();
     final contactPhoneError = CountryData.validatePhoneNumber(
-      country: _selectedContactCountry ?? _selectedCountry,
+      country: _selectedContactCountry,
       phoneNumber: contactPhone,
       isRequired: false,
       fieldName: 'contact phone',
@@ -261,8 +184,12 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
       return;
     }
 
-    final chosenState = _selectedRegion?.name ?? _regionController.text.trim();
-    final chosenCity = _selectedCity?.name ?? _cityController.text.trim();
+    final chosenCountry = _locationValue.country.trim();
+    final chosenCountryCode = _locationValue.countryCode.trim();
+    final chosenState = _locationValue.region.trim();
+    final chosenCity = _locationValue.city.trim();
+    final chosenArea = _locationValue.area.trim();
+    final chosenPincode = _locationValue.pincode.trim();
 
     if (chosenCity.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -285,7 +212,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
         email: widget.email,
         phoneCountryCode: widget.phoneCountryCode.isNotEmpty
             ? widget.phoneCountryCode
-            : (_selectedCountry?.phoneCode ?? '+91'),
+            : (_selectedContactCountry?.phoneCode ?? '+91'),
         phoneNumber: widget.phone,
         password: widget.password,
         confirmPassword: widget.confirmPassword.isNotEmpty
@@ -297,11 +224,12 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                 ? _selectedOrgType!.id
                 : null,
         organizationType: effectiveOrgType,
-        countryId: _selectedCountry?.id,
-        regionId: _selectedRegion?.id,
-        cityId: _selectedCity?.id,
+        country: chosenCountry,
+        countryCode: chosenCountryCode,
         state: chosenState,
         city: chosenCity,
+        area: chosenArea,
+        pincode: chosenPincode,
         address: _addressController.text.trim(),
         contactPerson: _contactPersonController.text.trim().isNotEmpty
             ? _contactPersonController.text.trim()
@@ -310,7 +238,6 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
             ? _contactEmailController.text.trim()
             : widget.email,
         contactPhoneCode: _selectedContactCountry?.phoneCode ??
-            _selectedCountry?.phoneCode ??
             widget.phoneCountryCode,
         contactPhone: contactPhone.isNotEmpty ? contactPhone : widget.phone,
       );
@@ -338,7 +265,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
               password: widget.password,
               organizationName: orgName,
               organizationType: effectiveOrgType,
-              country: _selectedCountry?.name ?? '',
+              country: chosenCountry,
               state: chosenState,
               city: chosenCity,
               address: _addressController.text.trim(),
@@ -438,148 +365,36 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                   ],
                   const SizedBox(height: 16),
 
-                  // Country
-                  if (_isLoadingMetadata)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Row(
-                        children: [
-                          const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryBlue),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Loading countries from server...',
-                            style: GoogleFonts.inter(fontSize: 13.5, color: const Color(0xFF64748B)),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    SearchableDropdownField<Country>(
-                      label: 'Country',
-                      value: _selectedCountry,
-                      hintText: 'Select Country',
-                      sheetTitle: 'Select Country',
-                      items: _countries,
-                      itemLabel: (country) => country.name,
-                      onChanged: (val) {
-                        setState(() {
-                          _selectedCountry = val;
-                          if (val != null) {
-                            _loadRegions(val.id);
-                          }
-                        });
-                      },
-                    ),
-                  const SizedBox(height: 16),
-
-                  // Region / State
-                  if (_isLoadingRegions)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Row(
-                        children: [
-                          const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryBlue),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Loading regions...',
-                            style: GoogleFonts.inter(fontSize: 13, color: const Color(0xFF64748B)),
-                          ),
-                        ],
-                      ),
-                    )
-                  else if (_regions.isNotEmpty)
-                    SearchableDropdownField<Region>(
-                      label: 'Region / State',
-                      value: _selectedRegion,
-                      hintText: 'Select Region / State',
-                      sheetTitle: 'Select Region / State',
-                      items: _regions,
-                      itemLabel: (region) => region.name,
-                      onChanged: (val) {
-                        setState(() {
-                          _selectedRegion = val;
-                          if (val != null) {
-                            _regionController.text = val.name;
-                            _loadCities(val.id);
-                          }
-                        });
-                      },
-                    )
-                  else
-                    CustomTextField(
-                      label: 'Region / State',
-                      hintText: 'e.g. Maharashtra, Nairobi County, Texas',
-                      controller: _regionController,
-                    ),
-                  const SizedBox(height: 16),
-
-                  // City
-                  if (_isLoadingCities)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Row(
-                        children: [
-                          const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryBlue),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Loading cities...',
-                            style: GoogleFonts.inter(fontSize: 13, color: const Color(0xFF64748B)),
-                          ),
-                        ],
-                      ),
-                    )
-                  else if (_cities.isNotEmpty)
-                    SearchableDropdownField<City>(
-                      label: 'City',
-                      value: _selectedCity,
-                      hintText: 'Select City',
-                      sheetTitle: 'Select City',
-                      items: _cities,
-                      itemLabel: (city) => city.name,
-                      onChanged: (val) {
-                        setState(() {
-                          _selectedCity = val;
-                          if (val != null) {
-                            _cityController.text = val.name;
-                          }
-                        });
-                      },
-                    )
-                  else
-                    CustomTextField(
-                      label: 'City',
-                      hintText: 'Enter City',
-                      controller: _cityController,
-                      capitalizeWords: true,
-                      textInputAction: TextInputAction.next,
-                    ),
+                  // Country -> State / Region -> City -> Area / Building -> Pincode
+                  MetaLocationSection(
+                    initialCountry: _locationValue.country,
+                    initialCountryCode: _locationValue.countryCode,
+                    initialRegion: _locationValue.region,
+                    initialCity: _locationValue.city,
+                    initialArea: _locationValue.area,
+                    initialPincode: _locationValue.pincode,
+                    requireRegion: false,
+                    requireCity: true,
+                    requireArea: false,
+                    requirePincode: false,
+                    onChanged: (val) {
+                      _locationValue = val;
+                      if (!_userPickedContactCountry &&
+                          val.countryCode.isNotEmpty) {
+                        final matched = kAllCountries
+                            .where((c) =>
+                                c.isoCode.toUpperCase() ==
+                                val.countryCode.toUpperCase())
+                            .firstOrNull;
+                        if (matched != null &&
+                            matched != _selectedContactCountry) {
+                          setState(() {
+                            _selectedContactCountry = matched;
+                          });
+                        }
+                      }
+                    },
+                  ),
                   const SizedBox(height: 16),
 
                   CustomTextField(
@@ -612,10 +427,11 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                     label: 'Contact Phone',
                     hintText: 'Enter contact phone',
                     controller: _contactPhoneController,
-                    initialCountry: _selectedContactCountry ?? _selectedCountry,
+                    initialCountry: _selectedContactCountry,
                     textInputAction: TextInputAction.done,
                     onCountryChanged: (c) {
                       setState(() {
+                        _userPickedContactCountry = true;
                         _selectedContactCountry = c;
                       });
                     },

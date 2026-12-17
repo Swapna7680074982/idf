@@ -1743,6 +1743,10 @@ class _RenewalWizardScreenState extends State<RenewalWizardScreen> {
           (item) => EvidenceUploadTile(
             item: item,
             showValidationErrors: _supportingValidationAttempted,
+            city: _model.city,
+            region: _model.regionState,
+            country: _model.country,
+            countryCode: _model.countryCode,
             onUpdated: () => setState(() {}),
             onRemove: supportingItems.length > 1
                 ? () {

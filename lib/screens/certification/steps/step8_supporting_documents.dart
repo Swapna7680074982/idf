@@ -247,6 +247,10 @@ class _Step8SupportingDocumentsState extends State<Step8SupportingDocuments> {
                     (item) => EvidenceUploadTile(
                       item: item,
                       showValidationErrors: _validationAttempted,
+                      city: widget.model.city,
+                      region: widget.model.regionState,
+                      country: widget.model.country,
+                      countryCode: widget.model.countryCode,
                       onUpdated: () => setState(() {}),
                       onRemove: supportingItems.length > 1
                           ? () {
