@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/theme.dart';
 import '../../../../models/program_submission_model.dart';
+import '../../../../widgets/custom_button.dart';
 import '../../../../widgets/meta_location_fields.dart';
 
 class Step3DateLocation extends StatefulWidget {
@@ -20,6 +21,8 @@ class Step3DateLocation extends StatefulWidget {
 
 class _Step3DateLocationState extends State<Step3DateLocation> {
   final _formKey = GlobalKey<FormState>();
+  final _startDateController = TextEditingController();
+  final _endDateController = TextEditingController();
   final _venueController = TextEditingController();
 
   DateTime? _startDate;
@@ -31,6 +34,12 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
     super.initState();
     _startDate = widget.model.startDate;
     _endDate = widget.model.endDate;
+    if (_startDate != null) {
+      _startDateController.text = _formatDate(_startDate!);
+    }
+    if (_endDate != null) {
+      _endDateController.text = _formatDate(_endDate!);
+    }
     _venueController.text = widget.model.venueAddress;
     _locationValue = MetaLocationValue(
       country: widget.model.country,
@@ -44,6 +53,8 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
 
   @override
   void dispose() {
+    _startDateController.dispose();
+    _endDateController.dispose();
     _venueController.dispose();
     super.dispose();
   }
@@ -81,11 +92,14 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
     setState(() {
       if (isStart) {
         _startDate = picked;
+        _startDateController.text = _formatDate(picked);
         if (_endDate != null && _endDate!.isBefore(picked)) {
           _endDate = picked;
+          _endDateController.text = _formatDate(picked);
         }
       } else {
         _endDate = picked;
+        _endDateController.text = _formatDate(picked);
       }
     });
   }
@@ -153,55 +167,14 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
     return '$dd ${months[date.month - 1]} ${date.year}';
   }
 
-  Widget _buildDateField({
-    required String label,
-    required DateTime? date,
-    required VoidCallback onTap,
-  }) {
-    final text = date != null ? _formatDate(date) : '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: GoogleFonts.inter(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF0F172A),
-          ),
-        ),
-        const SizedBox(height: 8),
-        InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFCBD5E1)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.calendar_today_rounded, size: 18, color: Color(0xFF64748B)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    text.isNotEmpty ? text : 'Select date',
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight: text.isNotEmpty ? FontWeight.w600 : FontWeight.w400,
-                      color: text.isNotEmpty ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
-                    ),
-                  ),
-                ),
-                const Icon(Icons.arrow_drop_down_rounded, color: Color(0xFF64748B)),
-              ],
-            ),
-          ),
-        ),
-      ],
+  Widget _buildFieldLabel(String label) {
+    return Text(
+      label,
+      style: GoogleFonts.inter(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+      ),
     );
   }
 
@@ -212,46 +185,41 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Dates & Location',
-            style: GoogleFonts.inter(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: const Color(0xFF0F172A),
-              letterSpacing: -0.3,
+          // Start Date
+          _buildFieldLabel('Start Date *'),
+          const SizedBox(height: 6),
+          TextFormField(
+            controller: _startDateController,
+            readOnly: true,
+            onTap: () => _pickDate(isStart: true),
+            decoration: const InputDecoration(
+              hintText: 'Select date',
+              suffixIcon: Icon(
+                Icons.calendar_today_outlined,
+                size: 18,
+                color: Color(0xFF64748B),
+              ),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Set your programme schedule and select Country, State, City, Area, and Pincode.',
-            style: GoogleFonts.inter(
-              fontSize: 13,
-              color: const Color(0xFF64748B),
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 16),
 
-          Row(
-            children: [
-              Expanded(
-                child: _buildDateField(
-                  label: 'Start Date *',
-                  date: _startDate,
-                  onTap: () => _pickDate(isStart: true),
-                ),
+          // End Date
+          _buildFieldLabel('End Date *'),
+          const SizedBox(height: 6),
+          TextFormField(
+            controller: _endDateController,
+            readOnly: true,
+            onTap: () => _pickDate(isStart: false),
+            decoration: const InputDecoration(
+              hintText: 'Select date',
+              suffixIcon: Icon(
+                Icons.calendar_today_outlined,
+                size: 18,
+                color: Color(0xFF64748B),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildDateField(
-                  label: 'End Date *',
-                  date: _endDate,
-                  onTap: () => _pickDate(isStart: false),
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
 
           MetaLocationSection(
             initialCountry: widget.model.country,
@@ -274,65 +242,26 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
               widget.model.pincode = val.pincode;
             },
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
-          Text(
-            'Venue (Optional)',
-            style: GoogleFonts.inter(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFF0F172A),
-            ),
-          ),
-          const SizedBox(height: 8),
+          // Venue (Optional)
+          _buildFieldLabel('Venue (Optional)'),
+          const SizedBox(height: 6),
           TextFormField(
             controller: _venueController,
             textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
             maxLines: 2,
-            decoration: InputDecoration(
+            decoration: const InputDecoration(
               hintText: 'e.g., Carter Road Promenade, Community Hall',
-              hintStyle: GoogleFonts.inter(color: const Color(0xFF94A3B8), fontSize: 13.5),
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.5),
-              ),
             ),
-            style: GoogleFonts.inter(fontSize: 14.5, color: const Color(0xFF0F172A)),
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 28),
 
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: _handleContinue,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryBlue,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(26),
-                ),
-              ),
-              child: Text(
-                'Continue to Programme Content',
-                style: GoogleFonts.inter(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+          // Continue Button
+          CustomButton(
+            text: 'Continue',
+            onPressed: _handleContinue,
           ),
           const SizedBox(height: 20),
         ],
