@@ -79,10 +79,13 @@ class AuthOrganization {
   final String? organizationType;
   final int? countryId;
   final String? country;
+  final String? countryCode;
   final int? regionId;
   final String? region;
   final int? cityId;
   final String? city;
+  final String? area;
+  final String? pincode;
   final String? address;
   final String? contactPerson;
   final String? contactEmail;
@@ -97,10 +100,13 @@ class AuthOrganization {
     this.organizationType,
     this.countryId,
     this.country,
+    this.countryCode,
     this.regionId,
     this.region,
     this.cityId,
     this.city,
+    this.area,
+    this.pincode,
     this.address,
     this.contactPerson,
     this.contactEmail,
@@ -121,6 +127,9 @@ class AuthOrganization {
           ? json['country_id']
           : int.tryParse('${json['country_id']}'),
       country: json['country'] as String?,
+      countryCode: (json['country_code'] ?? '').toString().trim().isNotEmpty
+          ? (json['country_code'] ?? '').toString().trim().toUpperCase()
+          : null,
       regionId: json['region_id'] is int
           ? json['region_id']
           : int.tryParse('${json['region_id']}'),
@@ -129,6 +138,18 @@ class AuthOrganization {
           ? json['city_id']
           : int.tryParse('${json['city_id']}'),
       city: json['city'] as String?,
+      area: (json['area'] ?? json['area_text'])?.toString().trim().isNotEmpty == true
+          ? (json['area'] ?? json['area_text']).toString().trim()
+          : null,
+      pincode: (json['pincode'] ?? json['postal_code'] ?? json['zip_code'])
+                  ?.toString()
+                  .trim()
+                  .isNotEmpty ==
+              true
+          ? (json['pincode'] ?? json['postal_code'] ?? json['zip_code'])
+              .toString()
+              .trim()
+          : null,
       address: json['address'] as String?,
       contactPerson: json['contact_person'] as String?,
       contactEmail: json['contact_email'] as String?,
@@ -145,10 +166,13 @@ class AuthOrganization {
         'organization_type': organizationType,
         'country_id': countryId,
         'country': country,
+        if (countryCode != null) 'country_code': countryCode,
         'region_id': regionId,
         'region': region,
         'city_id': cityId,
         'city': city,
+        if (area != null) 'area': area,
+        if (pincode != null) 'pincode': pincode,
         'address': address,
         'contact_person': contactPerson,
         'contact_email': contactEmail,

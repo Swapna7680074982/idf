@@ -34,6 +34,7 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
 
   late String _selectedOrgType;
   int? _selectedOrgTypeId;
+  int? _selectedCountryId;
   late MetaLocationValue _locationValue;
 
   Country _contactCountry = CountryData.defaultCountry;
@@ -130,8 +131,9 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
 
       int? effectiveOrgTypeId = org.organizationTypeId ?? _selectedOrgTypeId;
 
-      // 1. Fetch backend dynamic Organization Types
+      // 1. Fetch backend dynamic Organization Types & Countries
       try {
+        await CountryData.fetchDynamicCountries();
         final backendOrgTypes = await MetadataService.getOrganizationTypes();
         _backendOrgTypesList.clear();
         _backendOrgTypesList.addAll(backendOrgTypes);
@@ -159,6 +161,11 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
       if (mounted) {
         setState(() {
           _selectedOrgTypeId = effectiveOrgTypeId;
+          _selectedCountryId = org.countryId ??
+              CountryData.resolveCountryId(
+                resolvedCountry,
+                resolvedCountryCode,
+              );
           _locationValue = MetaLocationValue(
             country: resolvedCountry,
             countryCode: resolvedCountryCode,
@@ -279,9 +286,11 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
           ? '${_contactCountry.phoneCode} $contactPhoneDigits'
           : null;
 
-      // Resolve orgTypeId if null
-      int? orgTypeId = _selectedOrgTypeId;
-      if (orgTypeId == null && _backendOrgTypesList.isNotEmpty) {
+      // Resolve orgTypeId (always null when 'Other' is selected)
+      int? orgTypeId = _isOtherOrgTypeSelected ? null : _selectedOrgTypeId;
+      if (!_isOtherOrgTypeSelected &&
+          orgTypeId == null &&
+          _backendOrgTypesList.isNotEmpty) {
         final match = _backendOrgTypesList
             .where((t) => t.name.toLowerCase() == _selectedOrgType.toLowerCase())
             .firstOrNull;
@@ -294,6 +303,19 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
           : _selectedOrgType;
 
       try {
+        int? countryId = CountryData.resolveCountryId(
+          _locationValue.country.trim(),
+          _locationValue.countryCode.trim(),
+        );
+        if (countryId == null) {
+          await CountryData.fetchDynamicCountries();
+          countryId = CountryData.resolveCountryId(
+            _locationValue.country.trim(),
+            _locationValue.countryCode.trim(),
+          );
+        }
+        countryId ??= _selectedCountryId;
+
         await AccountService.updateOrganizationDetails(
           name: orgName.isNotEmpty ? orgName : null,
           address: address.isNotEmpty ? address : null,
@@ -302,6 +324,7 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
           contactPhone: fullContactPhone,
           organizationTypeId: orgTypeId,
           organizationType: effectiveOrgType,
+          countryId: countryId,
           country: _locationValue.country.trim(),
           countryCode: _locationValue.countryCode.trim(),
           region: _locationValue.region.trim(),
@@ -592,11 +615,13 @@ class _OrganizationDetailsScreenState extends State<OrganizationDetailsScreen> {
             if (newValue != null) {
               setState(() {
                 _selectedOrgType = newValue;
-                final match = _backendOrgTypesList
-                    .where((t) => t.name.toLowerCase() == newValue.toLowerCase())
-                    .firstOrNull;
-                if (match != null) {
-                  _selectedOrgTypeId = match.id;
+                if (newValue.trim().toLowerCase() == 'other') {
+                  _selectedOrgTypeId = null;
+                } else {
+                  final match = _backendOrgTypesList
+                      .where((t) => t.name.toLowerCase() == newValue.toLowerCase())
+                      .firstOrNull;
+                  _selectedOrgTypeId = match?.id;
                 }
               });
             }

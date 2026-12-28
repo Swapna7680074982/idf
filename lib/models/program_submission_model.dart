@@ -281,6 +281,9 @@ class ProgramSubmissionModel {
         country = org.country!;
         countryId ??= org.countryId;
       }
+      if (countryCode.trim().isEmpty && org.countryCode != null && org.countryCode!.isNotEmpty) {
+        countryCode = org.countryCode!;
+      }
       if (regionState.trim().isEmpty && org.region != null && org.region!.isNotEmpty) {
         regionState = org.region!;
         regionId ??= org.regionId;
@@ -288,6 +291,12 @@ class ProgramSubmissionModel {
       if (city.trim().isEmpty && org.city != null && org.city!.isNotEmpty) {
         city = org.city!;
         cityId ??= org.cityId;
+      }
+      if (area.trim().isEmpty && org.area != null && org.area!.isNotEmpty) {
+        area = org.area!;
+      }
+      if (pincode.trim().isEmpty && org.pincode != null && org.pincode!.isNotEmpty) {
+        pincode = org.pincode!;
       }
       if (venueAddress.trim().isEmpty && org.address != null && org.address!.isNotEmpty) {
         venueAddress = org.address!;

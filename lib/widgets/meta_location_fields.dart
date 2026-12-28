@@ -181,7 +181,7 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
 
   Future<void> _handleCountryTap() async {
     await _openLocationSearchSheet(
-      title: 'Select Country',
+      title: 'Search Country',
       initialQuery: _country,
       searchHint: 'Search country (e.g. India)...',
       allowCustom: false,
@@ -223,7 +223,7 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
       return;
     }
     await _openLocationSearchSheet(
-      title: 'Select Region / State',
+      title: 'Search Region / State',
       initialQuery: _region,
       searchHint: 'Search state or region...',
       onSearch: (q) => LocationLookupService.searchRegions(
@@ -262,7 +262,7 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
       return;
     }
     await _openLocationSearchSheet(
-      title: 'Select City',
+      title: 'Search City',
       initialQuery: _city,
       searchHint: 'Search city (e.g. Mumbai, Hyderabad)...',
       onSearch: (q) => LocationLookupService.searchCities(
@@ -310,7 +310,7 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
       return;
     }
     await _openLocationSearchSheet(
-      title: 'Select Area / Locality',
+      title: 'Search Area / Locality',
       initialQuery: _area,
       searchHint: 'Search area in $_city...',
       onSearch: (q) => LocationLookupService.searchAreas(
@@ -332,11 +332,63 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
           details = await LocationLookupService.getPlaceDetails(item.placeId);
         }
 
+        // Fall back to Endpoint 6 if location.pincode is null/empty on any area
+        if (details == null || details.pincode.isEmpty) {
+          final fallback = await LocationLookupService.lookupByArea(
+            area: details?.area.isNotEmpty == true ? details!.area : item.name,
+            city: details?.city.isNotEmpty == true ? details!.city : _city,
+            region:
+                details?.region.isNotEmpty == true ? details!.region : _region,
+            country:
+                details?.country.isNotEmpty == true ? details!.country : _country,
+            countryCode: details?.countryCode.isNotEmpty == true
+                ? details!.countryCode
+                : _countryCode,
+          );
+          if (fallback != null) {
+            details = LocationPlaceDetails(
+              placeId: details?.placeId.isNotEmpty == true
+                  ? details!.placeId
+                  : fallback.placeId,
+              name: details?.name.isNotEmpty == true
+                  ? details!.name
+                  : fallback.name,
+              formattedAddress: details?.formattedAddress.isNotEmpty == true
+                  ? details!.formattedAddress
+                  : fallback.formattedAddress,
+              country: details?.country.isNotEmpty == true
+                  ? details!.country
+                  : fallback.country,
+              countryCode: details?.countryCode.isNotEmpty == true
+                  ? details!.countryCode
+                  : fallback.countryCode,
+              region: details?.region.isNotEmpty == true
+                  ? details!.region
+                  : fallback.region,
+              city: details?.city.isNotEmpty == true
+                  ? details!.city
+                  : fallback.city,
+              area: details?.area.isNotEmpty == true
+                  ? details!.area
+                  : fallback.area,
+              pincode: details?.pincode.isNotEmpty == true
+                  ? details!.pincode
+                  : fallback.pincode,
+            );
+          }
+        }
+
         if (!mounted) return;
         setState(() {
           _isResolvingArea = false;
           if (details != null) {
-            if (details.area.isNotEmpty) _area = details.area;
+            if (details.name.isNotEmpty) {
+              _area = details.name;
+            } else if (item.name.isNotEmpty) {
+              _area = item.name;
+            } else if (details.area.isNotEmpty) {
+              _area = details.area;
+            }
             if (_city.isEmpty && details.city.isNotEmpty) _city = details.city;
             if (_region.isEmpty && details.region.isNotEmpty) {
               _region = details.region;
@@ -475,7 +527,7 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
           value: _countryCode.isNotEmpty && _country.isNotEmpty
               ? '$_country ($_countryCode)'
               : _country,
-          hint: 'Search & select country',
+          hint: 'Search country',
           isLoading: _isResolvingCountry,
           onTap: _handleCountryTap,
           validator: (_) =>
@@ -490,7 +542,7 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
         const SizedBox(height: 6),
         _buildPickerField(
           value: _region,
-          hint: 'Search & select region / state',
+          hint: 'Search region / state',
           onTap: _handleRegionTap,
           validator: widget.requireRegion
               ? (_) => _region.trim().isEmpty
@@ -505,7 +557,7 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
         const SizedBox(height: 6),
         _buildPickerField(
           value: _city,
-          hint: 'Search & select city',
+          hint: 'Search city',
           onTap: _handleCityTap,
           validator: widget.requireCity
               ? (_) => _city.trim().isEmpty ? 'Please select city' : null
@@ -520,7 +572,7 @@ class _MetaLocationSectionState extends State<MetaLocationSection> {
           value: _area,
           hint: _city.isNotEmpty
               ? 'Search area / locality in $_city'
-              : 'Select city first, then search area',
+              : 'Search city first, then search area',
           isLoading: _isResolvingArea,
           onTap: _handleAreaTap,
           validator: widget.requireArea

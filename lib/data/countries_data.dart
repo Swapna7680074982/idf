@@ -347,6 +347,28 @@ class CountryData {
     }
   }
 
+  /// Resolves a backend country ID (`> 0`) from ISO code or country name.
+  static int? resolveCountryId(String? countryName, String? countryCode) {
+    final countries = currentCountries;
+    final cleanCode = (countryCode ?? '').trim().toUpperCase();
+    if (cleanCode.isNotEmpty) {
+      final byCode = countries
+          .where((c) => c.id > 0 && c.isoCode.trim().toUpperCase() == cleanCode)
+          .firstOrNull;
+      if (byCode != null) return byCode.id;
+    }
+
+    final cleanName = (countryName ?? '').trim().toLowerCase();
+    if (cleanName.isNotEmpty) {
+      final byName = countries
+          .where((c) => c.id > 0 && c.name.trim().toLowerCase() == cleanName)
+          .firstOrNull;
+      if (byName != null) return byName.id;
+    }
+
+    return null;
+  }
+
   static const Map<String, CountryPhoneRule> _phoneRules = {
     // Asia & Middle East
     'IN': CountryPhoneRule(minLength: 10, maxLength: 10, example: '9876543210'),

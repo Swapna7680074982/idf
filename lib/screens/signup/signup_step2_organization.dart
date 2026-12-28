@@ -94,24 +94,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
   }
 
   int? _resolveCountryId(String countryName, String countryCode) {
-    final countries = CountryData.currentCountries;
-    final cleanCode = countryCode.trim().toUpperCase();
-    if (cleanCode.isNotEmpty) {
-      final byCode = countries
-          .where((c) => c.id > 0 && c.isoCode.trim().toUpperCase() == cleanCode)
-          .firstOrNull;
-      if (byCode != null) return byCode.id;
-    }
-
-    final cleanName = countryName.trim().toLowerCase();
-    if (cleanName.isNotEmpty) {
-      final byName = countries
-          .where((c) => c.id > 0 && c.name.trim().toLowerCase() == cleanName)
-          .firstOrNull;
-      if (byName != null) return byName.id;
-    }
-
-    return null;
+    return CountryData.resolveCountryId(countryName, countryCode);
   }
 
   @override
@@ -425,7 +408,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                       _locationValue = val;
                       if (!_userPickedContactCountry &&
                           val.countryCode.isNotEmpty) {
-                        final matched = kAllCountries
+                        final matched = CountryData.currentCountries
                             .where((c) =>
                                 c.isoCode.toUpperCase() ==
                                 val.countryCode.toUpperCase())
