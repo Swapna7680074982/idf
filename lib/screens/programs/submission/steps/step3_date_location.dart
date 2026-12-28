@@ -61,13 +61,16 @@ class _Step3DateLocationState extends State<Step3DateLocation> {
 
   Future<void> _pickDate({required bool isStart}) async {
     final now = DateTime.now();
-    final initial = isStart
-        ? (_startDate ?? now)
-        : (_endDate ?? _startDate ?? now);
+    final today = DateTime(now.year, now.month, now.day);
     final first = isStart
-        ? DateTime(now.year - 1)
-        : (_startDate ?? DateTime(now.year - 1));
+        ? today
+        : ((_startDate != null && !_startDate!.isBefore(today))
+            ? DateTime(_startDate!.year, _startDate!.month, _startDate!.day)
+            : today);
     final last = DateTime(now.year + 5);
+    final initial = isStart
+        ? (_startDate ?? today)
+        : (_endDate ?? _startDate ?? today);
 
     final picked = await showDatePicker(
       context: context,

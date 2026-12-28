@@ -38,6 +38,7 @@ class SignUpStep2Screen extends StatefulWidget {
 }
 
 class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
+  final _formKey = GlobalKey<FormState>();
   final _orgNameController = TextEditingController();
   final _addressController = TextEditingController();
   final _contactPersonController = TextEditingController();
@@ -80,7 +81,6 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
         }
         setState(() {
           _orgTypes = typesList;
-          if (_orgTypes.isNotEmpty) _selectedOrgType = _orgTypes.first;
           _isLoadingMetadata = false;
         });
       }
@@ -109,85 +109,13 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
   }
 
   void _onContinue() async {
+    final isFormValid = _formKey.currentState?.validate() ?? false;
     final orgName = _orgNameController.text.trim();
-    if (orgName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter your organization name'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
-
-    if (_selectedOrgType == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select an organization type'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
-
-    if (_isOtherOrgTypeSelected && _otherOrgTypeController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please specify the type of organization'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
-
     final effectiveOrgType = _isOtherOrgTypeSelected
         ? _otherOrgTypeController.text.trim()
         : (_selectedOrgType?.name ?? '');
-
-    if (_locationValue.country.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a country'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
-
     final contactEmail = _contactEmailController.text.trim();
-    if (contactEmail.isNotEmpty) {
-      final contactEmailError = Validators.validateEmail(
-        contactEmail,
-        isRequired: false,
-        fieldName: 'contact email',
-      );
-      if (contactEmailError != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(contactEmailError),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-        return;
-      }
-    }
-
     final contactPhone = _contactPhoneController.text.trim();
-    final contactPhoneError = CountryData.validatePhoneNumber(
-      country: _selectedContactCountry,
-      phoneNumber: contactPhone,
-      isRequired: false,
-      fieldName: 'contact phone',
-    );
-    if (contactPhoneError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(contactPhoneError),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
 
     final chosenCountry = _locationValue.country.trim();
     final chosenCountryCode = _locationValue.countryCode.trim();
@@ -196,10 +124,38 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
     final chosenArea = _locationValue.area.trim();
     final chosenPincode = _locationValue.pincode.trim();
 
-    if (chosenCity.isEmpty) {
+    if (!isFormValid) {
+      String message = 'Please correct the highlighted fields';
+      if (orgName.isEmpty) {
+        message = 'Please enter your organization name';
+      } else if (_selectedOrgType == null) {
+        message = 'Please select an organization type';
+      } else if (_isOtherOrgTypeSelected && effectiveOrgType.isEmpty) {
+        message = 'Please specify the type of organization';
+      } else if (chosenCountry.isEmpty) {
+        message = 'Please select a country';
+      } else if (chosenCity.isEmpty) {
+        message = 'Please select or enter your city';
+      } else if (contactEmail.isNotEmpty) {
+        final emailErr = Validators.validateEmail(
+          contactEmail,
+          isRequired: false,
+          fieldName: 'contact email',
+        );
+        if (emailErr != null) message = emailErr;
+      } else {
+        final phoneErr = CountryData.validatePhoneNumber(
+          country: _selectedContactCountry,
+          phoneNumber: contactPhone,
+          isRequired: false,
+          fieldName: 'contact phone',
+        );
+        if (phoneErr != null) message = phoneErr;
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select or enter your city'),
+        SnackBar(
+          content: Text(message),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -354,7 +310,9 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                         child: CircularProgressIndicator(),
                       ),
                     )
-                  : Column(
+                  : Form(
+                      key: _formKey,
+                      child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                   CustomTextField(
@@ -363,6 +321,9 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                     controller: _orgNameController,
                     capitalizeWords: true,
                     textInputAction: TextInputAction.next,
+                    validator: (val) => (val == null || val.trim().isEmpty)
+                        ? 'Please enter your organization name'
+                        : null,
                   ),
                   const SizedBox(height: 16),
 
@@ -374,6 +335,9 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                     sheetTitle: 'Select Organization Type',
                     items: _orgTypes,
                     itemLabel: (type) => type.name,
+                    validator: (val) => val == null
+                        ? 'Please select an organization type'
+                        : null,
                     onChanged: (val) {
                       setState(() {
                         _selectedOrgType = val;
@@ -388,6 +352,12 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                       controller: _otherOrgTypeController,
                       capitalizeWords: true,
                       textInputAction: TextInputAction.next,
+                      validator: (val) {
+                        if (!_isOtherOrgTypeSelected) return null;
+                        return (val == null || val.trim().isEmpty)
+                            ? 'Please specify the type of organization'
+                            : null;
+                      },
                     ),
                   ],
                   const SizedBox(height: 16),
@@ -447,6 +417,11 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                     keyboardType: TextInputType.emailAddress,
                     controller: _contactEmailController,
                     textInputAction: TextInputAction.next,
+                    validator: (val) => Validators.validateEmail(
+                      val,
+                      isRequired: false,
+                      fieldName: 'contact email',
+                    ),
                   ),
                   const SizedBox(height: 16),
 
@@ -455,6 +430,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                     hintText: 'Enter contact phone',
                     controller: _contactPhoneController,
                     initialCountry: _selectedContactCountry,
+                    isRequired: false,
                     textInputAction: TextInputAction.done,
                     onCountryChanged: (c) {
                       setState(() {
@@ -474,6 +450,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                   const SizedBox(height: 56),
                 ],
               ),
+                    ),
             ),
           ],
         ),

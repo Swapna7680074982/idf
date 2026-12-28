@@ -179,6 +179,10 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
       // Save dynamic fields
       final dynamicFields = widget.model.categoryConfig?.detailFields ?? [];
       for (final field in dynamicFields) {
+        if (!_isDetailFieldVisible(field, dynamicFields)) {
+          widget.model.detailFieldValues.remove(field.fieldKey);
+          continue;
+        }
         if (field.inputType == 'select') {
           widget.model.detailFieldValues[field.fieldKey] = _dynamicSelects[field.fieldKey];
         } else {
@@ -566,11 +570,48 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
     );
   }
 
+  bool _isPlaygroundAreaField(CertificationDetailField field) {
+    final key = field.fieldKey.toLowerCase();
+    final label = field.label.toLowerCase();
+    return (key.contains('playground') && key.contains('area')) ||
+        (label.contains('playground') && label.contains('area'));
+  }
+
+  bool _isDedicatedPlaygroundField(CertificationDetailField field) {
+    final key = field.fieldKey.toLowerCase();
+    final label = field.label.toLowerCase();
+    return (key.contains('dedicated') && key.contains('playground')) ||
+        (label.contains('dedicated') && label.contains('playground'));
+  }
+
+  bool _isDetailFieldVisible(
+    CertificationDetailField field,
+    List<CertificationDetailField> allFields,
+  ) {
+    if (_isPlaygroundAreaField(field)) {
+      final controllerField = allFields
+          .where(_isDedicatedPlaygroundField)
+          .firstOrNull;
+      if (controllerField != null) {
+        final selected = _dynamicSelects[controllerField.fieldKey]
+            ?.trim()
+            .toLowerCase();
+        if (selected == 'no') {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   Widget _buildCategorySpecificFields() {
     final dynamicFields = widget.model.categoryConfig?.detailFields ?? [];
 
     if (dynamicFields.isNotEmpty) {
       final groupLabel = dynamicFields.first.groupLabel;
+      final visibleFields = dynamicFields
+          .where((f) => _isDetailFieldVisible(f, dynamicFields))
+          .toList();
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -593,7 +634,7 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
             ],
           ),
           const SizedBox(height: 14),
-          ...dynamicFields.map((field) {
+          ...visibleFields.map((field) {
             final labelText = '${field.label}${field.isRequired ? ' *' : ''}';
             final hintText = field.placeholder ??
                 (field.unit != null ? 'e.g. 100 (${field.unit})' : 'Enter ${field.label.toLowerCase()}');
@@ -608,6 +649,14 @@ class _Step2InstitutionDetailsState extends State<Step2InstitutionDetails> {
                 onChanged: (val) {
                   setState(() {
                     _dynamicSelects[field.fieldKey] = val;
+                    if (_isDedicatedPlaygroundField(field) &&
+                        val?.trim().toLowerCase() == 'no') {
+                      for (final df in dynamicFields) {
+                        if (_isPlaygroundAreaField(df)) {
+                          _dynamicControllers[df.fieldKey]?.clear();
+                        }
+                      }
+                    }
                   });
                 },
               );

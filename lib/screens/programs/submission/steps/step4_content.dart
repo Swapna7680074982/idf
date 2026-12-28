@@ -371,7 +371,26 @@ class _Step4ContentState extends State<Step4Content> {
                             ),
                           ),
                           const Spacer(),
-                          const Icon(Icons.arrow_drop_down_rounded, color: Color(0xFF64748B)),
+                          if (hasTime)
+                            InkWell(
+                              onTap: () {
+                                setState(() {
+                                  session.time = '';
+                                  _agendaError = null;
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(12),
+                              child: const Padding(
+                                padding: EdgeInsets.all(2.0),
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 18,
+                                  color: AppColors.primaryBlue,
+                                ),
+                              ),
+                            )
+                          else
+                            const Icon(Icons.arrow_drop_down_rounded, color: Color(0xFF64748B)),
                         ],
                       ),
                     ),
