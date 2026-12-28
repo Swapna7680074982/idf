@@ -71,6 +71,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
   Future<void> _loadInitialMetadata() async {
     try {
       final types = await MetadataService.getOrganizationTypes();
+      await CountryData.fetchDynamicCountries();
 
       if (mounted) {
         final typesList = List<OrganizationType>.from(types);
@@ -90,6 +91,27 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
         });
       }
     }
+  }
+
+  int? _resolveCountryId(String countryName, String countryCode) {
+    final countries = CountryData.currentCountries;
+    final cleanCode = countryCode.trim().toUpperCase();
+    if (cleanCode.isNotEmpty) {
+      final byCode = countries
+          .where((c) => c.id > 0 && c.isoCode.trim().toUpperCase() == cleanCode)
+          .firstOrNull;
+      if (byCode != null) return byCode.id;
+    }
+
+    final cleanName = countryName.trim().toLowerCase();
+    if (cleanName.isNotEmpty) {
+      final byName = countries
+          .where((c) => c.id > 0 && c.name.trim().toLowerCase() == cleanName)
+          .firstOrNull;
+      if (byName != null) return byName.id;
+    }
+
+    return null;
   }
 
   @override
@@ -206,6 +228,27 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
     });
 
     try {
+      int? countryId = _resolveCountryId(chosenCountry, chosenCountryCode);
+      if (countryId == null) {
+        await CountryData.fetchDynamicCountries();
+        countryId = _resolveCountryId(chosenCountry, chosenCountryCode);
+      }
+
+      if (countryId == null) {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Please select a valid country from the list'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        }
+        return;
+      }
+
       // API call: POST /api/auth/register/start
       final registerStartResult = await AuthService.registerStart(
         fullName: widget.fullName,
@@ -224,6 +267,7 @@ class _SignUpStep2ScreenState extends State<SignUpStep2Screen> {
                 ? _selectedOrgType!.id
                 : null,
         organizationType: effectiveOrgType,
+        countryId: countryId,
         country: chosenCountry,
         countryCode: chosenCountryCode,
         state: chosenState,
