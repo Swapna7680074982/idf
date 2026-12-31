@@ -8,7 +8,6 @@ import '../../models/application_item_model.dart';
 import '../../models/program_model.dart';
 import '../../services/api_config.dart';
 import '../../services/programs_service.dart';
-import '../../core/validators.dart';
 import '../programs/submission/submit_program_wizard_screen.dart';
 import '../../models/program_submission_model.dart';
 
@@ -561,25 +560,110 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
     final bool isAiRejected = isRejected;
     final String effectiveStatus = status.isNotEmpty ? status : 'In Review';
 
-    final aiReport = ProgramAiValidationReport.evaluate(
-      title: title,
-      programType: programType,
-      description: description ?? '',
-      startDate: startDate,
-      endDate: endDate ?? startDate,
-      venue: venue ?? '',
-      location: location,
-      organizer: organizer,
-      organizationType: organizationType ?? '',
-      contactPerson: contactPerson ?? '',
-      contactPhone: contactPhone ?? '',
-      contactEmail: contactEmail ?? '',
-      hasBanner: resolvedBanner != null && resolvedBanner.isNotEmpty,
-      materialsCount: realMaterials.length,
-      agendaCount: realAgenda.length,
-      hasRegistration: hasRegistration,
-      backendValidations: rawAiChecks,
-    );
+    String aiValidationStatusRaw = '';
+    String aiValidationLabel = '';
+    if (rawAiChecks is List) {
+      Map? overallCheck;
+      for (final item in rawAiChecks) {
+        if (item is Map) {
+          final key = (item['check'] ?? item['check_type'] ?? '').toString().trim().toLowerCase();
+          if (key == 'overall') {
+            overallCheck = item;
+            break;
+          }
+        }
+      }
+      if (overallCheck != null) {
+        aiValidationStatusRaw = (overallCheck['status'] ?? '').toString().trim().toLowerCase();
+        aiValidationLabel = (overallCheck['status_label'] ?? '').toString().trim();
+      } else {
+        final statuses = rawAiChecks
+            .whereType<Map>()
+            .map((m) => (m['status'] ?? '').toString().trim().toLowerCase())
+            .where((s) => s.isNotEmpty)
+            .toList();
+        if (statuses.contains('rejected') || statuses.contains('failed')) {
+          aiValidationStatusRaw = 'rejected';
+        } else if (statuses.contains('changes_required') || statuses.contains('changes required')) {
+          aiValidationStatusRaw = 'changes_required';
+        } else if (statuses.isNotEmpty &&
+            statuses.every((s) => s == 'approved' || s == 'completed' || s == 'done' || s == 'passed')) {
+          aiValidationStatusRaw = 'approved';
+        } else if (statuses.isNotEmpty) {
+          aiValidationStatusRaw = 'pending';
+        }
+      }
+    }
+    if (aiValidationStatusRaw.isEmpty && _liveDetail?['timeline'] is List) {
+      for (final entry in _liveDetail!['timeline'] as List) {
+        if (entry is Map &&
+            (entry['stage'] ?? '').toString().trim().toLowerCase() == 'ai_validation') {
+          aiValidationStatusRaw = (entry['state'] ?? '').toString().trim().toLowerCase();
+          break;
+        }
+      }
+    }
+    if (aiValidationLabel.isEmpty) {
+      switch (aiValidationStatusRaw) {
+        case 'approved':
+        case 'completed':
+        case 'done':
+        case 'passed':
+          aiValidationLabel = 'Done';
+          break;
+        case 'rejected':
+        case 'failed':
+          aiValidationLabel = 'Rejected';
+          break;
+        case 'changes_required':
+        case 'changes required':
+          aiValidationLabel = 'Changes Required';
+          break;
+        case 'in_progress':
+        case 'active':
+          aiValidationLabel = 'In Progress';
+          break;
+        case 'pending':
+        default:
+          aiValidationLabel = aiValidationStatusRaw.isNotEmpty
+              ? aiValidationStatusRaw[0].toUpperCase() +
+                  aiValidationStatusRaw.substring(1).replaceAll('_', ' ')
+              : 'Pending';
+          break;
+      }
+    }
+
+    final Color aiBadgeBg;
+    final Color aiBadgeBorder;
+    final Color aiBadgeColor;
+    final IconData aiBadgeIcon;
+    if (aiValidationStatusRaw == 'approved' ||
+        aiValidationStatusRaw == 'completed' ||
+        aiValidationStatusRaw == 'done' ||
+        aiValidationStatusRaw == 'passed') {
+      aiBadgeBg = const Color(0xFFDCFCE7);
+      aiBadgeBorder = const Color(0xFF86EFAC);
+      aiBadgeColor = const Color(0xFF16A34A);
+      aiBadgeIcon = Icons.check_circle_rounded;
+    } else if (aiValidationStatusRaw == 'rejected' ||
+        aiValidationStatusRaw == 'failed') {
+      aiBadgeBg = const Color(0xFFFEE2E2);
+      aiBadgeBorder = const Color(0xFFFCA5A5);
+      aiBadgeColor = const Color(0xFFDC2626);
+      aiBadgeIcon = Icons.cancel_rounded;
+    } else if (aiValidationStatusRaw == 'changes_required' ||
+        aiValidationStatusRaw == 'changes required' ||
+        aiValidationStatusRaw == 'warning') {
+      aiBadgeBg = const Color(0xFFFFEDD5);
+      aiBadgeBorder = const Color(0xFFFDBA74);
+      aiBadgeColor = const Color(0xFFC2410C);
+      aiBadgeIcon = Icons.warning_amber_rounded;
+    } else {
+      aiBadgeBg = const Color(0xFFFEF3C7);
+      aiBadgeBorder = const Color(0xFFFDE68A);
+      aiBadgeColor = const Color(0xFFB45309);
+      aiBadgeIcon = Icons.schedule_rounded;
+    }
 
     // ignore: unused_local_variable
     final submissionModel = _createSubmissionModel(
@@ -1112,21 +1196,21 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFDCFCE7),
+                          color: aiBadgeBg,
                           borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFF86EFAC)),
+                          border: Border.all(color: aiBadgeBorder),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.check_circle_rounded, size: 13, color: Color(0xFF16A34A)),
+                            Icon(aiBadgeIcon, size: 13, color: aiBadgeColor),
                             const SizedBox(width: 4),
                             Text(
-                              'Done (${aiReport.overallScore}/100)',
+                              aiValidationLabel,
                               style: GoogleFonts.inter(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
-                                color: const Color(0xFF16A34A),
+                                color: aiBadgeColor,
                               ),
                             ),
                           ],
@@ -1949,261 +2033,5 @@ class _ProgramApplicationDetailsScreenState extends State<ProgramApplicationDeta
     );
   }
 }
-
-class AiCheckItem {
-  final String title;
-  final String category;
-  final int score;
-  final int maxScore;
-  final bool isPassed;
-  final String detail;
-
-  const AiCheckItem({
-    required this.title,
-    required this.category,
-    required this.score,
-    required this.maxScore,
-    required this.isPassed,
-    required this.detail,
-  });
-}
-
-class ProgramAiValidationReport {
-  final int overallScore; // 0 - 100
-  final String grade;
-  final String summary;
-  final Color statusColor;
-  final List<AiCheckItem> checks;
-  final List<String> recommendations;
-
-  const ProgramAiValidationReport({
-    required this.overallScore,
-    required this.grade,
-    required this.summary,
-    required this.statusColor,
-    required this.checks,
-    this.recommendations = const [],
-  });
-
-  static ProgramAiValidationReport evaluate({
-    required String title,
-    required String programType,
-    required String description,
-    required String startDate,
-    required String endDate,
-    required String venue,
-    required String location,
-    required String organizer,
-    required String organizationType,
-    required String contactPerson,
-    required String contactPhone,
-    required String contactEmail,
-    required bool hasBanner,
-    required int materialsCount,
-    required int agendaCount,
-    required bool hasRegistration,
-    dynamic backendValidations,
-  }) {
-    final List<AiCheckItem> checks = [];
-    final List<String> suggestions = [];
-
-    final Map<String, dynamic> backendMap = {};
-    if (backendValidations is List) {
-      for (final item in backendValidations) {
-        if (item is Map) {
-          final key = (item['check'] ?? item['check_type'] ?? '').toString();
-          if (key.isNotEmpty) {
-            backendMap[key] = item;
-          }
-        }
-      }
-    }
-
-    final isContentApproved = (backendMap['content_review']?['status'] ?? '').toString().toLowerCase() == 'approved';
-    final isScheduleApproved = (backendMap['program_details_match']?['status'] ?? '').toString().toLowerCase() == 'approved';
-    final isMediaApproved = (backendMap['supporting_materials']?['status'] ?? '').toString().toLowerCase() == 'approved';
-    final isOverallApproved = (backendMap['overall']?['status'] ?? '').toString().toLowerCase() == 'approved';
-
-    // 1. Content & Scope Review (Max 25 pts)
-    int contentPts = 0;
-    final List<String> contentNotes = [];
-    if (title.trim().length >= 4) {
-      contentPts += 8;
-      contentNotes.add('Title defined');
-    } else {
-      suggestions.add('Provide a descriptive program title (at least 4 characters).');
-    }
-    if (programType.trim().isNotEmpty) {
-      contentPts += 7;
-      contentNotes.add('Category assigned ($programType)');
-    }
-    if (description.trim().length >= 40) {
-      contentPts += 10;
-      contentNotes.add('Detailed description verified (${description.trim().length} chars)');
-    } else if (description.trim().length >= 15) {
-      contentPts += 7;
-      contentNotes.add('Basic description provided (${description.trim().length} chars)');
-      suggestions.add('Expand program description with specific health goals and agenda.');
-    } else {
-      suggestions.add('Add an informative program overview for review committee evaluation.');
-    }
-    checks.add(AiCheckItem(
-      title: 'Content & Scope Review',
-      category: 'content_review',
-      score: isContentApproved ? 25 : contentPts,
-      maxScore: 25,
-      isPassed: isContentApproved || contentPts >= 18,
-      detail: isContentApproved
-          ? 'Approved by Server • Content parameters verified'
-          : (contentNotes.isNotEmpty ? contentNotes.join(' • ') : 'Pending content details'),
-    ));
-
-    // 2. Schedule & Venue Feasibility (Max 25 pts)
-    int schedulePts = 0;
-    final List<String> scheduleNotes = [];
-    if (startDate.trim().isNotEmpty) {
-      schedulePts += 8;
-      scheduleNotes.add('Timeline configured');
-    } else {
-      suggestions.add('Specify the start and end dates.');
-    }
-    if (venue.trim().isNotEmpty || location.trim().isNotEmpty) {
-      schedulePts += 10;
-      final place = venue.isNotEmpty ? venue : location;
-      scheduleNotes.add('Venue specified ($place)');
-    } else {
-      suggestions.add('Set an event venue or city location for attendees.');
-    }
-    if (agendaCount > 0) {
-      schedulePts += 7;
-      scheduleNotes.add('$agendaCount session(s) scheduled');
-    } else {
-      scheduleNotes.add('Agenda timeline optional');
-      suggestions.add('Add at least one scheduled session/time slot to improve schedule clarity.');
-    }
-    checks.add(AiCheckItem(
-      title: 'Schedule & Feasibility Match',
-      category: 'program_details_match',
-      score: isScheduleApproved ? 25 : schedulePts,
-      maxScore: 25,
-      isPassed: isScheduleApproved || schedulePts >= 18,
-      detail: isScheduleApproved
-          ? 'Approved by Server • Schedule & venue match confirmed'
-          : (scheduleNotes.isNotEmpty ? scheduleNotes.join(' • ') : 'Pending schedule info'),
-    ));
-
-    // 3. Media & Supporting Documentation (Max 25 pts)
-    final bool isMediaRejected = (backendMap['supporting_materials']?['status'] ?? '').toString().toLowerCase() == 'rejected' || materialsCount == 0;
-    int mediaPts = 0;
-    final List<String> mediaNotes = [];
-    if (hasBanner) {
-      mediaPts += 15;
-      mediaNotes.add('Banner/Cover uploaded');
-    } else {
-      suggestions.add('Upload a cover photo/banner to increase audience engagement.');
-    }
-    if (materialsCount > 0) {
-      mediaPts += 10;
-      mediaNotes.add('$materialsCount supporting material(s)');
-    } else {
-      suggestions.add('Upload supporting documents/materials for AI validation.');
-    }
-    checks.add(AiCheckItem(
-      title: 'Media & Documentation',
-      category: 'supporting_materials',
-      score: isMediaRejected ? 0 : (isMediaApproved ? 25 : mediaPts),
-      maxScore: 25,
-      isPassed: !isMediaRejected && (isMediaApproved || mediaPts >= 15),
-      detail: isMediaRejected
-          ? 'Mandatory supporting documents not uploaded. AI validation rejected.'
-          : (isMediaApproved
-              ? 'Approved by Server • Media & attachments verified'
-              : (mediaNotes.isNotEmpty ? mediaNotes.join(' • ') : 'Pending media attachments')),
-    ));
-
-    // 4. Organizer Credibility & Contact (Max 25 pts)
-    int contactPts = 0;
-    final List<String> contactNotes = [];
-    if (organizer.trim().isNotEmpty) {
-      contactPts += 10;
-      contactNotes.add('Host entity confirmed');
-    }
-    if (contactPerson.trim().isNotEmpty) {
-      contactPts += 5;
-      contactNotes.add('Coordinator listed');
-    }
-    if (Validators.isValidEmail(contactEmail)) {
-      contactPts += 5;
-      contactNotes.add('Email address verified');
-    } else if (contactEmail.isNotEmpty) {
-      suggestions.add('Provide a valid email address with domain.');
-    }
-    if (contactPhone.trim().length >= 7) {
-      contactPts += 5;
-      contactNotes.add('Phone attached');
-    } else {
-      suggestions.add('Add an official contact phone number.');
-    }
-    checks.add(AiCheckItem(
-      title: 'Organizer & Contact Verification',
-      category: 'overall',
-      score: isOverallApproved ? 25 : contactPts,
-      maxScore: 25,
-      isPassed: isOverallApproved || contactPts >= 18,
-      detail: isOverallApproved
-          ? 'Approved by Server • Identity and host verified'
-          : (contactNotes.isNotEmpty ? contactNotes.join(' • ') : 'Pending organizer contacts'),
-    ));
-
-    final bool isCoreDataMissing = title.trim().isEmpty || description.trim().isEmpty;
-    final bool isOverallRejected = isMediaRejected ||
-        isCoreDataMissing ||
-        (backendMap['overall']?['status'] ?? '').toString().toLowerCase() == 'rejected';
-
-    final effectiveContentPts = isContentApproved ? 25 : contentPts;
-    final effectiveSchedulePts = isScheduleApproved ? 25 : schedulePts;
-    final effectiveMediaPts = isMediaRejected ? 0 : (isMediaApproved ? 25 : mediaPts);
-    final effectiveContactPts = isOverallApproved ? 25 : contactPts;
-
-    final total = effectiveContentPts + effectiveSchedulePts + effectiveMediaPts + effectiveContactPts;
-    final String grade;
-    final Color color;
-    final String summary;
-
-    if (isOverallRejected) {
-      grade = 'Rejected • Missing Documents';
-      color = const Color(0xFFDC2626);
-      summary = isMediaRejected
-          ? 'Automated review rejected: Application does not contain required supporting documents.'
-          : 'Automated review rejected: Mandatory program information incomplete.';
-    } else if (total >= 85) {
-      grade = 'Excellent • Ready for Review';
-      color = const Color(0xFF10B981); // Emerald
-      summary = 'Proposal satisfies core parameters with comprehensive documentation.';
-    } else if (total >= 70) {
-      grade = 'Good • Meets Criteria';
-      color = const Color(0xFF0284C7); // Sky/Blue
-      summary = 'Strong application parameters met with high feasibility.';
-    } else if (total >= 50) {
-      grade = 'Satisfactory • In Review';
-      color = const Color(0xFFF59E0B); // Amber
-      summary = 'Essential data provided. Implementing suggestions below will increase approval speed.';
-    } else {
-      grade = 'Basic Proposal';
-      color = const Color(0xFF64748B);
-      summary = 'Initial proposal created. More details can be submitted.';
-    }
-
-    return ProgramAiValidationReport(
-      overallScore: total,
-      grade: grade,
-      summary: summary,
-      statusColor: color,
-      checks: checks,
-      recommendations: suggestions,
-    );
-  }
-}
-
 
 enum _TimelineStatus { completed, active, pending }
